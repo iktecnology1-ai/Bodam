@@ -348,7 +348,7 @@
 <script>
 /* ===== Config ===== */
 const SUPPORT_EMAIL = "iktecnology1@gmail.com";
-const APP_VERSION = "1.2 Beta";
+const APP_VERSION = "1.4 Beta";
 const TTS_MODEL = "gemini-3.1-flash-tts-preview";   // human-like voice (uses your Gemini API key)
 const VOICE_MALE = "Charon", VOICE_FEMALE = "Kore";
 // Paste the OAuth Client ID (Web application) from Google Cloud Console > APIs & Services > Credentials here.
@@ -380,6 +380,38 @@ function cleanApiKey(value){
 }
 let KEY = cleanApiKey(store.get("ik_gemini_key",""));
 if(KEY) store.set("ik_gemini_key", KEY);
+/* Optional Groq key: much faster understanding and replies. Voice (talking) still uses the Gemini key. If Groq ever fails, BODAM quietly uses Gemini. */
+let GROQ_KEY = cleanApiKey(store.get("ik_groq_key", "")), groqBad = false;
+const GROQ_CHAT = "llama-3.3-70b-versatile", GROQ_VISION = "meta-llama/llama-4-scout-17b-16e-instruct", GROQ_STT = "whisper-large-v3-turbo";
+function groqFail(status){ if(status !== 429 && status < 500) groqBad = true; }
+async function groqChat(sys, userText, img){
+  const msgs = [{ role:"system", content: sys }];
+  history.slice(-6).forEach(h => {
+    const t = (h.parts || []).map(x => x.text || "").join("");
+    if(t) msgs.push({ role: h.role === "model" ? "assistant" : "user", content: t });
+  });
+  msgs.push({ role:"user", content: img ? [{ type:"text", text:userText }, { type:"image_url", image_url:{ url:"data:image/jpeg;base64," + img } }] : userText });
+  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method:"POST", headers:{ "Content-Type":"application/json", "Authorization":"Bearer " + GROQ_KEY },
+    body: JSON.stringify({ model: img ? GROQ_VISION : GROQ_CHAT, messages: msgs, stream:true, temperature:0.8, max_tokens:160 })
+  });
+  if(!res.ok){ groqFail(res.status); throw new Error("Groq " + res.status); }
+  return res;
+}
+async function groqTranscribe(b64){
+  const bin = atob(b64), u8 = new Uint8Array(bin.length);
+  for(let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const fd = new FormData();
+  fd.append("file", new Blob([u8], { type:"audio/wav" }), "audio.wav");
+  fd.append("model", GROQ_STT); fd.append("temperature", "0"); fd.append("response_format", "json");
+  fd.append("prompt", "Namaste, kya haal hai? Main theek hoon. WhatsApp khol do. Hinglish in Roman letters, not Devanagari.");
+  const r = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", { method:"POST", headers:{ Authorization:"Bearer " + GROQ_KEY }, body: fd });
+  if(!r.ok){ groqFail(r.status); return null; }
+  const d = await r.json(); const t = (d.text || "").trim();
+  if(!t) return "NO_SPEECH";
+  if(/[\u0600-\u06FF\u0900-\u097F]/.test(t)) return null;      /* Hindi/Urdu script: let Gemini write it in Roman letters so commands keep working */
+  return t;
+}
 let LANG  = store.get("ik_lang","hi-IN");
 let RATE  = parseFloat(store.get("ik_rate","1"));
 let muted = store.get("ik_muted","0") === "1";
@@ -462,10 +494,11 @@ function wavBase64(chunks, inRate){
   return btoa(bin);
 }
 async function transcribe(b64){
+  if(GROQ_KEY && !groqBad){ try{ const g = await groqTranscribe(b64); if(g) return g; }catch(e){} }
   const res = await gPost(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
     contents:[{ role:"user", parts:[
       { inlineData:{ mimeType:"audio/wav", data:b64 } },
-      { text:"Transcribe the speech in this audio exactly as spoken. It may be Hindi, English or a mix. Preserve app names accurately (especially WhatsApp, YouTube, Instagram, Telegram, Google Maps) and command words such as open, kholo, play, stop. Write Hindi words in Roman letters (Hinglish), keep English words as they are. Output only the transcript. If there is no clear speech, output exactly: NO_SPEECH" }
+      { text:"Transcribe the speech in this audio exactly as spoken. It may be Hindi, English or a mix. Write Hindi words in Roman letters (Hinglish), keep English words as they are. Output only the transcript. If there is no clear speech, output exactly: NO_SPEECH" }
     ]}]
   });
   const data = await res.json();
@@ -809,14 +842,6 @@ async function localCommand(q){
   const t = q.toLowerCase().trim();
   const open = (url, msg) => { window.open(url, "_blank"); return msg; };
 
-  // Fast deterministic app-opening commands (avoid a slow AI package-name guess for known apps).
-  const appOpenIntent = /(?:\b(?:open|launch|start)\b|\b(?:khol|kholo|khol do|chalu kar|chalu karo)\b|\b(?: खोल|खोलो|खोल दो|ओपन)\b)/i.test(t);
-  if(appOpenIntent){
-    const cleaned = t.replace(/(?:\b(?:open|launch|start|please|plz|app|application|khol|kholo|khol do|chalu|kar|karo|kro|do|dena|ko|the|my|mera|meri|bhai|jaldi|ab)\b|खोल|खोलो|खोल दो|ओपन|ऐप|एप)/gi," ").replace(/\s+/g," ").trim();
-    const appHit = APPS.find(a => a[2].some(alias => cleaned === alias || cleaned.includes(alias)));
-    if(appHit){ go(appIntent(appHit[1]), "Open " + appHit[0]); return "Opening " + appHit[0] + "."; }
-  }
-
   // Songs: "<song> chala de youtube pe", "play <song> on youtube"
   const wantsSong = /(song|gana|gaana|gaane|music|गाना|सॉन्ग|गाने)/.test(t) || /(youtube|you tube|यूट्यूब)/.test(t);
   if (wantsSong && /(play|chala|chalao|chalado|bajao|baja|sunao|laga|चला|बजा|सुना|प्ले)/.test(t) && !/(voice|awaaz|आवाज)/.test(t)) {
@@ -954,6 +979,8 @@ function pageAccount(){
 function pageSettings(){
   openPage("Settings", `
     <div class="field"><label>Gemini API key</label><input id="s_key" type="password" placeholder="Paste your own Gemini API key" autocomplete="off"></div>
+    <div class="field"><label>Groq API key (optional, faster replies)</label><input id="s_gkey" type="password" placeholder="Paste your Groq key (starts with gsk_)" autocomplete="off"></div>
+    <div class="card" style="font-size:12px">Groq makes BODAM understand you and reply much faster. The talking voice still uses your Gemini key, so keep both. Get a free Groq key from console.groq.com. If Groq is busy, BODAM automatically uses Gemini.</div>
     <div class="field"><label>AI Model</label>
       <select id="s_model">
         <option value="gemini-3.8-flash">Gemini 3.8 Flash (Recommended)</option>
@@ -973,13 +1000,14 @@ function pageSettings(){
     <p style="margin-top:16px;font-size:13px">Beta note: this browser-only version stores your own API key on this device. Do not use a key with sensitive or valuable access on a public/shared phone. A secure server backend is needed before public release. Get a key from Google AI Studio.</p>
      <div class="card" style="margin-top:12px">For microphone access, run BODAM from an HTTPS website and allow Microphone permission in Chrome site settings. Opening the HTML directly from Downloads may block voice input.</div>
     <div class="card" style="margin-top:12px">Phone app launching depends on Android, browser and installed apps. BODAM cannot silently control the whole phone from an HTML page. Calls are opened in the dialer; you must confirm them.</div>`);
-  $("s_key").value = KEY; $("s_model").value = MODEL; $("s_lang").value = LANG; $("s_gender").value = VOICE_GENDER; $("s_rate").value = RATE; $("s_voice").checked = !muted; $("s_rv").textContent = RATE.toFixed(2) + "x";
+  $("s_key").value = KEY; $("s_gkey").value = GROQ_KEY; $("s_model").value = MODEL; $("s_lang").value = LANG; $("s_gender").value = VOICE_GENDER; $("s_rate").value = RATE; $("s_voice").checked = !muted; $("s_rv").textContent = RATE.toFixed(2) + "x";
   $("s_rate").oninput = e => $("s_rv").textContent = (+e.target.value).toFixed(2) + "x";
   $("s_save").onclick = () => {
-    KEY = cleanApiKey($("s_key").value); MODEL = $("s_model").value; LANG = $("s_lang").value; VOICE_GENDER = $("s_gender").value; RATE = parseFloat($("s_rate").value); muted = !$("s_voice").checked;
+    KEY = cleanApiKey($("s_key").value); GROQ_KEY = cleanApiKey($("s_gkey").value); groqBad = false; MODEL = $("s_model").value; LANG = $("s_lang").value; VOICE_GENDER = $("s_gender").value; RATE = parseFloat($("s_rate").value); muted = !$("s_voice").checked;
     if(KEY && !/^[\x21-\x7E]+$/.test(KEY)) { alert("API key has an invalid special character. Please copy the key again from Google AI Studio."); return; }
-    store.set("ik_gemini_key",KEY); store.set("bodam_model",MODEL); store.set("ik_lang",LANG); store.set("ik_rate",RATE); store.set("ik_muted",muted?"1":"0"); store.set("bodam_voice_gender",VOICE_GENDER);
-    syncSpk(); closePage(); $("said").textContent = "Settings saved. Active model: " + MODEL;
+    if(GROQ_KEY && !/^[\x21-\x7E]+$/.test(GROQ_KEY)) { alert("Groq key has an invalid special character. Please copy the key again from console.groq.com."); return; }
+    store.set("ik_groq_key",GROQ_KEY); store.set("ik_gemini_key",KEY); store.set("bodam_model",MODEL); store.set("ik_lang",LANG); store.set("ik_rate",RATE); store.set("ik_muted",muted?"1":"0"); store.set("bodam_voice_gender",VOICE_GENDER);
+    syncSpk(); closePage(); $("said").textContent = "Settings saved. Active model: " + (GROQ_KEY ? "Groq + " : "") + MODEL;
   };
   $("s_clear").onclick = () => { history = []; $("said").textContent = "Chat memory cleared."; closePage(); };
 }
@@ -1008,7 +1036,7 @@ async function deleteAccount(){
     return;
   }
   try{
-    ["bodam_user","bodam_profile","bodam_chats","bodam_model","bodam_voice_gender","bodam_haptic","bodam_contacts","ik_gemini_key","ik_lang","ik_muted","ik_rate"].forEach(k => localStorage.removeItem(k));
+    ["bodam_user","bodam_profile","bodam_chats","bodam_model","bodam_voice_gender","bodam_haptic","bodam_contacts","ik_groq_key","ik_gemini_key","ik_lang","ik_muted","ik_rate"].forEach(k => localStorage.removeItem(k));
   }catch(e){}
   profile = null; KEY = ""; chats = []; HAPTIC = true;
   closePage(); signOut();
@@ -1546,8 +1574,8 @@ const EMO = {
   caring:"deeply caring, tender and comforting, a little soft", sad:"soft and sad, with a gentle emotional tremble",
   calm:"calm, soothing and relaxed", serious:"serious, firm and confident"
 };
-const EMO_PROMPT = "Always begin your reply with exactly one emotion tag in square brackets, chosen from [warm] [happy] [excited] [caring] [sad] [calm] [serious], matching the feeling the user needs right now. Then the reply itself. Talk like a real emotional close friend: show feelings, use natural Hinglish, short sentences. If an image is attached it is a live snapshot from the user's phone camera: describe and help based on what you actually see, and say honestly when you cannot tell. ";
-const LIVING = "Talk like a living person sitting inside the phone, not like a robot or a search engine: warm, curious and emotional (happy, caring, playful, worried), with small natural reactions, and sometimes a short follow-up question. Keep every reply short and spoken-style, never lists. If the user sincerely asks whether you are human or an AI, answer honestly that you are an AI companion.";
+const EMO_PROMPT = "Always begin your reply with exactly one emotion tag in square brackets, chosen from [warm] [happy] [excited] [caring] [sad] [calm] [serious], matching the feeling the user needs right now. Then the reply itself. Talk like a real emotional close friend: show feelings, use natural Hinglish, short sentences. STRICT LENGTH: at most 2 short sentences and under 25 words in total, unless the user clearly asks for a long explanation. Never ramble. If an image is attached it is a live snapshot from the user's phone camera: describe and help based on what you actually see, and say honestly when you cannot tell. ";
+const LIVING = "Talk like a living person sitting inside the phone, not like a robot or a search engine: warm, curious and emotional (happy, caring, playful, worried), with small natural reactions, and sometimes a short follow-up question. Keep every reply very short (max 2 short sentences) and spoken-style, never lists. If the user sincerely asks whether you are human or an AI, answer honestly that you are an AI companion.";
 function lifeContext(){
   const d = new Date(), h = d.getHours();
   const part = h < 5 ? "late night" : h < 12 ? "morning" : h < 17 ? "afternoon" : h < 21 ? "evening" : "night";
@@ -1561,13 +1589,19 @@ function baseSys(){
 }
 
 /* ---- speech queue: first sentence starts playing while the rest is still being written ---- */
-let spkQ = [], spkRun = false, spkDone = true, spkFail = false, spkPlayed = false;
-function spkBegin(){ stopSpeech(); ensureAudio(); spkQ = []; spkRun = false; spkDone = false; spkFail = false; spkPlayed = false; }
+let spkQ = [], spkRun = false, spkDone = true, spkFail = false, spkPlayed = false, spkIdx = 0, spkGate = null, spkGot = false, spkModel = TTS_MODEL;
+function spkBegin(){ stopSpeech(); ensureAudio(); spkQ = []; spkRun = false; spkDone = false; spkFail = false; spkPlayed = false; spkIdx = 0; spkGate = null; spkGot = false; spkModel = TTS_MODEL; }
 function spkAdd(text, emo){
   const clean = String(text).replace(/[*_`#\[\]]/g, "").trim();
   if(!clean) return;
   const my = ttsToken;
-  spkQ.push(ttsBuffer(clean, emo));
+  /* the first sentence is requested alone so it comes back as fast as possible; the others follow right after it */
+  let pr;
+  if(spkIdx === 0){ pr = ttsBuffer(clean, emo); spkGate = pr.then(() => {}, () => {}); }
+  else pr = (spkGate || Promise.resolve()).then(() => ttsBuffer(clean, emo));
+  spkIdx++;
+  pr.catch(() => {});
+  spkQ.push(pr);
   if(!spkRun) spkLoop(my);
 }
 function spkEnd(){
@@ -1585,10 +1619,8 @@ async function spkLoop(my){
   }
   if(my === ttsToken){
     spkRun = false;
-    if(spkFail && !spkPlayed){
-      if(lastSpoken && !muted && speechEngine && Utterance){ speakBrowser(lastSpoken); return; }
-      setState("idle", "Voice is busy right now, the reply is written on screen.");
-    } else setState("idle");
+    if(spkFail && !spkPlayed) setState("idle", "Voice is busy right now, the reply is written on screen.");
+    else setState("idle");
     resumeConversation();
   }
 }
@@ -1606,12 +1638,13 @@ async function ttsBuffer(text, emo){
   const male = VOICE_GENDER !== "female";
   const feel = EMO[emo] || EMO.warm;
   const style = "Speak in " + (male ? "a deep, warm, natural human male voice" : "a soft, warm, natural human female voice")
-    + ", with real human emotion: " + feel + ". Natural pauses and feeling, like a close friend talking, never robotic. Indian accent, pronounce Hindi words naturally.";
-  const models = [TTS_MODEL, TTS_FALLBACK];
+    + ", with real human emotion: " + feel + ". Natural pauses, like a close friend talking, never robotic. Indian accent, pronounce Hindi words naturally.";
   let lastErr = null;
-  for(let a = 0; a < models.length; a++){
+  /* same voice model for the whole reply, so the voice never changes in the middle; the backup model is used only if the very first try keeps failing */
+  for(let a = 0; a < 4; a++){
+    if(a === 3){ if(spkGot || spkModel !== TTS_MODEL) break; spkModel = TTS_FALLBACK; }
     try{
-      const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + models[a] + ":generateContent", {
+      const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + spkModel + ":generateContent", {
         method:"POST", headers:{"Content-Type":"application/json","x-goog-api-key":KEY},
         body: JSON.stringify({
           contents:[{ parts:[{ text: style + "\n\n" + text }] }],
@@ -1631,8 +1664,9 @@ async function ttsBuffer(text, emo){
       }
       const buf = audioCtx.createBuffer(1, n, 24000);
       buf.copyToChannel(f32, 0);
+      spkGot = true;
       return buf;
-    }catch(e){ lastErr = e; await new Promise(r => setTimeout(r, 180)); }
+    }catch(e){ lastErr = e; await new Promise(r => setTimeout(r, 350 * (a + 1))); }
   }
   throw lastErr;
 }
@@ -1645,9 +1679,13 @@ async function replyStream(q, opts){
   const img = camFrame();
   const parts = [{ text: (opts && opts.instr) ? opts.instr : q }];
   if(img) parts.push({ inlineData:{ mimeType:"image/jpeg", data:img } });
-  const res = await gPost("https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":streamGenerateContent?alt=sse",
-    { systemInstruction:{ parts:[{ text: EMO_PROMPT + baseSys() }] }, contents:[...history.slice(-6), { role:"user", parts }] });
-  if(!res.ok){ let d = {}; try{ d = await res.json(); }catch(e){} throw new Error(d.error?.message || "API error"); }
+  let res = null;
+  if(GROQ_KEY && !groqBad){ try{ res = await groqChat(EMO_PROMPT + baseSys(), parts[0].text, img); }catch(e){ res = null; } }
+  if(!res){
+    res = await gPost("https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":streamGenerateContent?alt=sse",
+      { systemInstruction:{ parts:[{ text: EMO_PROMPT + baseSys() }] }, contents:[...history.slice(-6), { role:"user", parts }] });
+    if(!res.ok){ let d = {}; try{ d = await res.json(); }catch(e){} throw new Error(d.error?.message || "API error"); }
+  }
 
   const useG = !muted && KEY && VOICE_GENDER !== "auto";
   if(useG) spkBegin();
@@ -1682,7 +1720,7 @@ async function replyStream(q, opts){
   const eat = line => {
     line = line.trim();
     if(!line.startsWith("data:")) return;
-    try{ const j = JSON.parse(line.slice(5)); full += (j.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join(""); }catch(e){}
+    try{ const j = JSON.parse(line.slice(5)); full += (j.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("") + (j.choices?.[0]?.delta?.content || ""); }catch(e){}
   };
   while(true){
     const { done, value } = await reader.read();
@@ -1743,7 +1781,7 @@ async function camGreet(){
   try{
     await replyStream("", {
       label: "(turned on the camera)",
-      instr: "The user just switched your camera on. Speak first, by yourself, like a living person who just opened their eyes and saw them. In one or two short sentences: greet them (use their name if you know it), fit the time of day, and react naturally to what you actually see (light, room, face, mood). Do not describe everything. End with one small friendly question. Use easy Hinglish unless the user has been speaking pure English."
+      instr: "The user just switched your camera on. Speak first, by yourself, like a living person who just opened their eyes and saw them. In ONE short sentence (under 18 words): greet them (use their name if you know it), fit the time of day, and react naturally to what you actually see (light, room, face, mood). Do not describe everything. End with one small friendly question. Use easy Hinglish unless the user has been speaking pure English."
     });
   }catch(e){ $("said").textContent = "Error: " + e.message; setState("idle"); }
 }
