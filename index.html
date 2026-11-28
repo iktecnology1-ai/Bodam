@@ -207,6 +207,12 @@
 #camWrap .live{position:absolute;left:6px;top:6px;font-size:10px;font-weight:700;letter-spacing:.06em;background:#e5334d;color:#fff;border-radius:6px;padding:2px 6px}
 #camWrap .flip{position:absolute;right:6px;bottom:6px;font-size:10px;background:#000a;color:#fff;border-radius:6px;padding:3px 6px}
 </style>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#050a14">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 </head>
 <body>
 
@@ -1747,6 +1753,10 @@ document.addEventListener("visibilitychange", () => {
     setTimeout(() => { if(conversationMode && state === "idle") listen(); }, 500);
   }
 });
+</script>
+<script>
+/* Makes BODAM installable as an app and keeps it working with a weak connection */
+if("serviceWorker" in navigator){ window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); }); }
 </script>
 </body>
 </html>
