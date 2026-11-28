@@ -348,7 +348,7 @@
 <script>
 /* ===== Config ===== */
 const SUPPORT_EMAIL = "iktecnology1@gmail.com";
-const APP_VERSION = "1.4 Beta";
+const APP_VERSION = "1.6 Beta";
 const TTS_MODEL = "gemini-3.1-flash-tts-preview";   // human-like voice (uses your Gemini API key)
 const VOICE_MALE = "Charon", VOICE_FEMALE = "Kore";
 // Paste the OAuth Client ID (Web application) from Google Cloud Console > APIs & Services > Credentials here.
@@ -572,7 +572,7 @@ async function listenGemini(){
     /* learn the room noise from the first moments (skip the first ~250ms: the start sound) */
     if(n > 3 && n <= 10){ if(rms < floor) floor = rms; th = Math.max(0.010, Math.min(0.04, floor * 3)); }
     if(n <= 3) return;
-    if(rms > th){ hits++; if(hits >= 2) heard = true; silence = 0; }
+    if(rms > th){ hits++; if(hits >= 2){ heard = true; lastActive = Date.now(); } silence = 0; }
     else { if(hits < 2) hits = 0; if(heard) silence += ms; }
     if((heard && silence > 700) || total > 25000 || (!heard && total > 10000)) finish();
   };
@@ -887,8 +887,8 @@ async function localCommand(q){
     const term = q.replace(/\b(google|par|pe|search|karo|kro|dhundo|khojo|ko|me|mein|for)\b/gi," ").replace(/(^|\s)(सर्च|खोजो)(?=\s|$)/g," ").replace(/\s+/g," ").trim();
     if(term){ go("https://www.google.com/search?q=" + encodeURIComponent(term), "Search Google"); return "Searching Google for " + term + "."; }
   }
-  if(/(\btime\b|samay|kitne baje|समय)/.test(t) && !/timer/.test(t)) return "It's " + new Date().toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}) + " right now.";
-  if(/(date|tareekh|aaj kya din|तारीख)/.test(t)) return "Today is " + new Date().toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long",year:"numeric"}) + ".";
+  if(/(what('s| is)? (the )?(current )?time|\btime (kya|batao|bata|hai|ho)|kya time|abhi (ka )?time|current time|\bsamay\b|kitne baje|समय)/.test(t) && !/timer/.test(t)) return "It's " + new Date().toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}) + " right now.";
+  if(/(\bdate\b|\btareekh\b|aaj kya din|aaj ki date|today's date|तारीख)/.test(t) && !/\bupdate/.test(t)) return "Today is " + new Date().toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long",year:"numeric"}) + ".";
   // Spoken alarm: set an Android alarm using the system clock app when supported.
   const alarmMatch = t.match(/(?:alarm|alaram| अलार्म).*?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i) || t.match(/(?:set|lagao|laga|bajao).*?alarm.*?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
   if(alarmMatch){ let h=+alarmMatch[1], min=+(alarmMatch[2]||0), ap=(alarmMatch[3]||"").toLowerCase(); if(ap==="pm"&&h<12)h+=12; if(ap==="am"&&h===12)h=0; if(h>=0&&h<=23&&min<=59){ const intent=`intent:#Intent;action=android.intent.action.SET_ALARM;S.android.intent.extra.alarm.MESSAGE=BODAM;i.android.intent.extra.alarm.HOUR=${h};i.android.intent.extra.alarm.MINUTES=${min};end`; go(intent,"Set alarm"); return "Opening your phone's alarm to set it."; } }
@@ -931,7 +931,113 @@ async function ask(q){
   return a;
 }
 
+/* ===== Live data: location + weather (Open-Meteo, no key) and today's news (Gemini with Google Search) ===== */
+function getPosition(){
+  return new Promise((res, rej) => {
+    if(!navigator.geolocation) return rej(new Error("no geolocation"));
+    navigator.geolocation.getCurrentPosition(p => res(p.coords), e => rej(e), { enableHighAccuracy:false, timeout:12000, maximumAge:600000 });
+  });
+}
+async function ensureLocation(){
+  if(LOC && Date.now() - LOC.ts < 30 * 60 * 1000) return LOC;
+  const c = await getPosition();
+  let city = "";
+  try{
+    const r = await fetch("https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=" + c.latitude + "&longitude=" + c.longitude + "&localityLanguage=en");
+    const d = await r.json(); city = [d.locality || d.city, d.principalSubdivision].filter(Boolean).join(", ");
+  }catch(e){}
+  LOC = { lat:c.latitude, lon:c.longitude, city, ts:Date.now() };
+  return LOC;
+}
+const WX_CODE = {0:"clear sky",1:"mostly clear",2:"partly cloudy",3:"cloudy",45:"foggy",48:"foggy",51:"light drizzle",53:"drizzle",55:"heavy drizzle",61:"light rain",63:"rain",65:"heavy rain",71:"light snow",73:"snow",75:"heavy snow",80:"rain showers",81:"rain showers",82:"very heavy rain showers",95:"thunderstorm",96:"thunderstorm with hail",99:"thunderstorm with hail"};
+async function weatherText(lat, lon, place){
+  const r = await fetch("https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon + "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1");
+  const d = await r.json(); if(!d.current) throw new Error("no weather data");
+  const c = d.current, dd = d.daily;
+  return "Weather in " + place + " right now: " + c.temperature_2m + " C (feels like " + c.apparent_temperature + " C), " + (WX_CODE[c.weather_code] || "unknown sky") + ", humidity " + c.relative_humidity_2m + "%, wind " + c.wind_speed_10m + " km/h. Today: max " + dd.temperature_2m_max[0] + " C, min " + dd.temperature_2m_min[0] + " C, chance of rain " + dd.precipitation_probability_max[0] + "%.";
+}
+async function geocodeCity(name){
+  const r = await fetch("https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(name) + "&count=1&language=en&format=json");
+  const d = await r.json(); const g = d.results && d.results[0];
+  if(!g) throw new Error("city not found");
+  return { lat:g.latitude, lon:g.longitude, place:[g.name, g.admin1].filter(Boolean).join(", ") };
+}
+async function newsText(place){
+  const today = new Date().toLocaleDateString("en-IN", { day:"numeric", month:"long", year:"numeric" });
+  const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent", {
+    method:"POST", headers:{ "Content-Type":"application/json", "x-goog-api-key":KEY },
+    body: JSON.stringify({
+      contents:[{ role:"user", parts:[{ text:"Using Google Search, give the 4 most important news headlines of today (" + today + ") for India" + (place ? " (the user is in " + place + ")" : "") + ". One short plain line each, facts only, no markdown, no links." }] }],
+      tools:[{ google_search:{} }]
+    })
+  });
+  const d = await res.json();
+  if(!res.ok) throw new Error(d.error?.message || "news failed");
+  const t = (d.candidates?.[0]?.content?.parts || []).map(x => x.text || "").join("").trim();
+  if(!t) throw new Error("no news returned");
+  return t;
+}
+/* returns { text, news } when the question needs live facts, otherwise null */
+async function liveContext(q){
+  const t = q.toLowerCase();
+  const wantWx = /(mausam|mosam|weather|temperature|barish|baarish|\brain\b|garmi|thand|tapman|\btemp\b|मौसम)/.test(t);
+  const wantNews = /(\bnews\b|khabar|khabren|khabrein|samachar|headline|\btaaza\b|\btaza\b|aaj kya ho raha|aaj kya hua|kya chal raha hai duniya|what'?s happening|what is happening|समाचार|खबर)/.test(t);
+  const wantLoc = /(kahan hoon|kahan hu|kaha hu|where am i|meri location|mera location|my location|which city|kaun si city|konsa shehar|mera shehar)/.test(t);
+  if(!wantWx && !wantNews && !wantLoc) return null;
+  const stop = /^(aaj|abhi|yahan|yaha|mere|mera|meri|is|iska|ye|yeh|kal|today|current|the|tomorrow|local|ka|ki|ke|me|mein|batao|bata|bhai|boss)$/;
+  let city = "";
+  const m1 = t.match(/([a-z]+)\s+(?:ka|ki|ke|me|mein)\s+(?:mausam|mosam|weather|temperature|tapman)/);
+  const m2 = t.match(/(?:weather|temperature|mausam)\s+(?:in|at|of|for)\s+([a-z]+)/);
+  city = (m1 && m1[1]) || (m2 && m2[1]) || "";
+  if(stop.test(city)) city = "";
+  const out = [];
+  let place = "";
+  try{
+    if(wantWx || wantLoc){
+      let lat, lon;
+      if(city && wantWx){ const g = await geocodeCity(city); lat = g.lat; lon = g.lon; place = g.place; }
+      else { const L = await ensureLocation(); lat = L.lat; lon = L.lon; place = L.city || "the user's location"; }
+      if(wantLoc && !city) out.push("The user's phone location right now: " + place + ".");
+      if(wantWx) out.push(await weatherText(lat, lon, place));
+    }
+  }catch(e){
+    const denied = e && (e.code === 1 || /denied/i.test(e.message || ""));
+    out.push("[Could not get " + (city ? "weather for " + city : "the phone location or weather") + (denied ? " because Location permission is blocked. Tell the user to allow Location for this site in Chrome settings, or to say a city name like: Delhi ka mausam" : ": " + (e && e.message || "error")) + "]");
+  }
+  if(wantNews){
+    try{ if(!place && LOC) place = LOC.city; out.push("Today's news headlines: " + await newsText(place)); }
+    catch(e){ out.push("[Could not fetch today's news right now: " + (e && e.message || "error") + "]"); }
+  }
+  return { text: out.join(" "), news: wantNews };
+}
+
+/* ===== BODAM talks on its own when you are quiet (can be switched off in Settings) ===== */
+let IDLE_ON = store.get("bodam_idle", "1") === "1", lastActive = Date.now(), nudgeCount = 0, nudgeBusy = false;
+const IDLE_SEC = 75;
+["pointerdown", "keydown"].forEach(ev => document.addEventListener(ev, () => { lastActive = Date.now(); }, true));
+async function idleTick(){
+  if(!IDLE_ON || nudgeBusy || muted || !KEY) return;
+  if(document.visibilityState !== "visible") return;
+  if(!(conversationMode || camOn)) return;
+  if(state !== "idle" && state !== "listening") return;
+  if($("page") && $("page").classList.contains("open")) return;
+  if(nudgeCount >= 3) return;                                   /* stop after 3 times until you talk again */
+  if(Date.now() - lastActive < IDLE_SEC * 1000) return;
+  nudgeBusy = true; nudgeCount++; lastActive = Date.now();
+  try{
+    if(state === "listening") abortListen();
+    clearLink(); setState("thinking", "BODAM is thinking of you…");
+    await replyStream("", {
+      label: "(BODAM spoke on its own)",
+      instr: "The user has been quiet for a while and you want to start talking on your own, like a living friend sitting with them. Say ONE short natural line (under 18 words): for example ask what they are doing (like: boss, kya kar rahe ho?), or comment on what you see on the camera, or share a tiny thought. Use their name sometimes. Do not repeat anything you already said earlier in this chat. Do not mention the clock time."
+    });
+  }catch(e){ setState("idle"); }
+  nudgeBusy = false;
+}
+setInterval(idleTick, 5000);
+
 async function handle(q){
+  lastActive = Date.now(); nudgeCount = 0;
   $("said").textContent = q;
   clearLink();
   setState("thinking");
@@ -939,7 +1045,9 @@ async function handle(q){
     const local = featureCommand(q) ?? voiceStyleCommand(q) ?? (await messageCommand(q)) ?? (await localCommand(q));
     if(local != null){ $("said").textContent = local; speak(local); return; }
     if(!camOn && /(\bdekh(o|na|ta|ke)?\b|ye kya hai|yeh kya hai|kya hai ye|kya likha|what is this|what do you see|look at|see this)/i.test(q)){ await camStart(); }
-    await replyStream(q);
+    const live = await liveContext(q);
+    if(live && live.text) await replyStream(q, { label: q, instr: q + "\n\n[LIVE DATA just fetched from the internet and the phone. Use only this for the facts and answer in the user's language and style. " + (live.news ? "For news you may use up to 4 short sentences, one per headline." : "Keep it to 2 or 3 short sentences.") + " If it says data could not be fetched, say that kindly and tell what to do. DATA: " + live.text + "]" });
+    else await replyStream(q);
   }catch(e){
     $("said").textContent = "Error: " + e.message;
     setState("idle");
@@ -995,18 +1103,19 @@ function pageSettings(){
     <div class="card" style="font-size:12px">You can also say “talk in a female voice” or “talk in a male voice” using the microphone. Available voices depend on your phone.</div>
     <div class="field"><label>Speech rate <span id="s_rv"></span></label><input id="s_rate" type="range" min="0.7" max="1.4" step="0.05"></div>
     <div class="toggle"><span>Voice replies</span><input id="s_voice" type="checkbox"></div>
+    <div class="toggle"><span>Talk on its own when I am quiet</span><input id="s_idle" type="checkbox"></div>
     <button class="btn" id="s_save">${ic("i-save")}Save settings</button>
     <button class="btn ghost" id="s_clear">${ic("i-trash")}Clear chat memory</button>
     <p style="margin-top:16px;font-size:13px">Beta note: this browser-only version stores your own API key on this device. Do not use a key with sensitive or valuable access on a public/shared phone. A secure server backend is needed before public release. Get a key from Google AI Studio.</p>
      <div class="card" style="margin-top:12px">For microphone access, run BODAM from an HTTPS website and allow Microphone permission in Chrome site settings. Opening the HTML directly from Downloads may block voice input.</div>
     <div class="card" style="margin-top:12px">Phone app launching depends on Android, browser and installed apps. BODAM cannot silently control the whole phone from an HTML page. Calls are opened in the dialer; you must confirm them.</div>`);
-  $("s_key").value = KEY; $("s_gkey").value = GROQ_KEY; $("s_model").value = MODEL; $("s_lang").value = LANG; $("s_gender").value = VOICE_GENDER; $("s_rate").value = RATE; $("s_voice").checked = !muted; $("s_rv").textContent = RATE.toFixed(2) + "x";
+  $("s_key").value = KEY; $("s_gkey").value = GROQ_KEY; $("s_model").value = MODEL; $("s_lang").value = LANG; $("s_gender").value = VOICE_GENDER; $("s_rate").value = RATE; $("s_voice").checked = !muted; $("s_idle").checked = IDLE_ON; $("s_rv").textContent = RATE.toFixed(2) + "x";
   $("s_rate").oninput = e => $("s_rv").textContent = (+e.target.value).toFixed(2) + "x";
   $("s_save").onclick = () => {
     KEY = cleanApiKey($("s_key").value); GROQ_KEY = cleanApiKey($("s_gkey").value); groqBad = false; MODEL = $("s_model").value; LANG = $("s_lang").value; VOICE_GENDER = $("s_gender").value; RATE = parseFloat($("s_rate").value); muted = !$("s_voice").checked;
     if(KEY && !/^[\x21-\x7E]+$/.test(KEY)) { alert("API key has an invalid special character. Please copy the key again from Google AI Studio."); return; }
     if(GROQ_KEY && !/^[\x21-\x7E]+$/.test(GROQ_KEY)) { alert("Groq key has an invalid special character. Please copy the key again from console.groq.com."); return; }
-    store.set("ik_groq_key",GROQ_KEY); store.set("ik_gemini_key",KEY); store.set("bodam_model",MODEL); store.set("ik_lang",LANG); store.set("ik_rate",RATE); store.set("ik_muted",muted?"1":"0"); store.set("bodam_voice_gender",VOICE_GENDER);
+    store.set("ik_groq_key",GROQ_KEY); IDLE_ON = $("s_idle").checked; store.set("bodam_idle", IDLE_ON ? "1" : "0"); store.set("ik_gemini_key",KEY); store.set("bodam_model",MODEL); store.set("ik_lang",LANG); store.set("ik_rate",RATE); store.set("ik_muted",muted?"1":"0"); store.set("bodam_voice_gender",VOICE_GENDER);
     syncSpk(); closePage(); $("said").textContent = "Settings saved. Active model: " + (GROQ_KEY ? "Groq + " : "") + MODEL;
   };
   $("s_clear").onclick = () => { history = []; $("said").textContent = "Chat memory cleared."; closePage(); };
@@ -1036,7 +1145,7 @@ async function deleteAccount(){
     return;
   }
   try{
-    ["bodam_user","bodam_profile","bodam_chats","bodam_model","bodam_voice_gender","bodam_haptic","bodam_contacts","ik_groq_key","ik_gemini_key","ik_lang","ik_muted","ik_rate"].forEach(k => localStorage.removeItem(k));
+    ["bodam_user","bodam_profile","bodam_chats","bodam_model","bodam_voice_gender","bodam_haptic","bodam_contacts","bodam_idle","ik_groq_key","ik_gemini_key","ik_lang","ik_muted","ik_rate"].forEach(k => localStorage.removeItem(k));
   }catch(e){}
   profile = null; KEY = ""; chats = []; HAPTIC = true;
   closePage(); signOut();
@@ -1575,22 +1684,24 @@ const EMO = {
   calm:"calm, soothing and relaxed", serious:"serious, firm and confident"
 };
 const EMO_PROMPT = "Always begin your reply with exactly one emotion tag in square brackets, chosen from [warm] [happy] [excited] [caring] [sad] [calm] [serious], matching the feeling the user needs right now. Then the reply itself. Talk like a real emotional close friend: show feelings, use natural Hinglish, short sentences. STRICT LENGTH: at most 2 short sentences and under 25 words in total, unless the user clearly asks for a long explanation. Never ramble. If an image is attached it is a live snapshot from the user's phone camera: describe and help based on what you actually see, and say honestly when you cannot tell. ";
-const LIVING = "Talk like a living person sitting inside the phone, not like a robot or a search engine: warm, curious and emotional (happy, caring, playful, worried), with small natural reactions, and sometimes a short follow-up question. Keep every reply very short (max 2 short sentences) and spoken-style, never lists. If the user sincerely asks whether you are human or an AI, answer honestly that you are an AI companion.";
+const LIVING = "Talk like a living person sitting inside the phone, not like a robot or a search engine: warm, curious and emotional (happy, caring, playful, worried), with small natural reactions, and sometimes a short follow-up question. Keep every reply very short (max 2 short sentences) and spoken-style, never lists. If the user sincerely asks whether you are human or an AI, answer honestly that you are an AI companion. If the user asks what update or new feature you need, answer with 2 or 3 concrete ideas about your own abilities (for example remembering things, live news and weather, talking on your own, a faster voice) and never with the date or time. Call the user by their name now and then, like a close friend, and remember what they tell you.";
+let LOC = null;   /* the phone's place, only after the user asked for weather or location; kept in memory only */
 function lifeContext(){
   const d = new Date(), h = d.getHours();
   const part = h < 5 ? "late night" : h < 12 ? "morning" : h < 17 ? "afternoon" : h < 21 ? "evening" : "night";
   const day = d.toLocaleDateString("en-IN", { weekday:"long" });
   const time = d.toLocaleTimeString("en-IN", { hour:"2-digit", minute:"2-digit" });
-  return "Right now it is " + time + " on " + day + " (" + part + ") where the user is. Be naturally aware of the time of day and speak to fit that moment (for example wish good morning, or gently tell them to rest if it is very late). "
-    + (camOn ? "You can see through the user's live camera right now: notice the light (bright day or dark night), the room, objects, and the person's face and mood, and use it naturally without describing everything. " : "");
+  return "Quiet background info (the user's own clock): " + time + ", " + day + ", " + part + ". Use it silently to set your mood. NEVER say the time, date or day unless the user asks for it, or once in a while when it truly helps (for example one gentle remark when it is very late at night). "
+    + (LOC && LOC.city ? "The user is in " + LOC.city + "; mention the place only when relevant. " : "")
+    + (camOn ? "You can see through the user's live camera right now: notice the light, the room, objects, and the person's face and mood, and use it naturally without describing everything. " : "");
 }
 function baseSys(){
   return extraPrompt() + "You are BODAM, a friendly Hindi and English voice assistant. Follow the user's requests. Reply in the same language and style the user speaks. Keep answers short (1-3 sentences), no markdown, no emojis. About you: your name is BODAM. You were made by IK Technology. The founder and owner of IK Technology is Imran. IK Technology builds AI products and games. If anyone asks who made you, who created you, who owns you or which company is behind you, answer in the user's language that IK Technology made you and that its founder and owner is Imran. Never say you were made by any other company and never name any other company as your creator. If asked which AI model or technology runs you, say you do not share technical details." + " " + LIVING + lifeContext() + (profile ? " The user's name is " + profile.name + " and their age is " + profile.age + "." : "");
 }
 
 /* ---- speech queue: first sentence starts playing while the rest is still being written ---- */
-let spkQ = [], spkRun = false, spkDone = true, spkFail = false, spkPlayed = false, spkIdx = 0, spkGate = null, spkGot = false, spkModel = TTS_MODEL;
-function spkBegin(){ stopSpeech(); ensureAudio(); spkQ = []; spkRun = false; spkDone = false; spkFail = false; spkPlayed = false; spkIdx = 0; spkGate = null; spkGot = false; spkModel = TTS_MODEL; }
+let spkQ = [], spkRun = false, spkDone = true, spkFail = false, spkPlayed = false, spkIdx = 0, spkGate = null, spkGot = false, spkModel = TTS_MODEL, spkErr = "";
+function spkBegin(){ spkErr = ""; stopSpeech(); ensureAudio(); spkQ = []; spkRun = false; spkDone = false; spkFail = false; spkPlayed = false; spkIdx = 0; spkGate = null; spkGot = false; spkModel = TTS_MODEL; }
 function spkAdd(text, emo){
   const clean = String(text).replace(/[*_`#\[\]]/g, "").trim();
   if(!clean) return;
@@ -1619,7 +1730,7 @@ async function spkLoop(my){
   }
   if(my === ttsToken){
     spkRun = false;
-    if(spkFail && !spkPlayed) setState("idle", "Voice is busy right now, the reply is written on screen.");
+    if(spkFail && !spkPlayed) setState("idle", "Voice problem: " + String(spkErr || "unknown error").slice(0, 150));
     else setState("idle");
     resumeConversation();
   }
@@ -1640,11 +1751,14 @@ async function ttsBuffer(text, emo){
   const style = "Speak in " + (male ? "a deep, warm, natural human male voice" : "a soft, warm, natural human female voice")
     + ", with real human emotion: " + feel + ". Natural pauses, like a close friend talking, never robotic. Indian accent, pronounce Hindi words naturally.";
   let lastErr = null;
-  /* same voice model for the whole reply, so the voice never changes in the middle; the backup model is used only if the very first try keeps failing */
-  for(let a = 0; a < 4; a++){
-    if(a === 3){ if(spkGot || spkModel !== TTS_MODEL) break; spkModel = TTS_FALLBACK; }
+  /* same voice model for the whole reply, so the voice never changes in the middle. The backup model is tried only if the first sentence cannot be made with the main one (for example when its quota is used up). */
+  const tries = [spkModel, spkModel];
+  if(!spkGot && spkModel === TTS_MODEL) tries.push(TTS_FALLBACK);
+  for(let a = 0; a < tries.length; a++){
+    const model = tries[a];
+    if(model !== spkModel){ if(spkGot) break; spkModel = model; }
     try{
-      const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + spkModel + ":generateContent", {
+      const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
         method:"POST", headers:{"Content-Type":"application/json","x-goog-api-key":KEY},
         body: JSON.stringify({
           contents:[{ parts:[{ text: style + "\n\n" + text }] }],
@@ -1652,7 +1766,7 @@ async function ttsBuffer(text, emo){
         })
       });
       const data = await res.json();
-      if(!res.ok) throw new Error(data.error?.message || "TTS failed");
+      if(!res.ok){ const er = new Error((data.error?.message || "TTS failed") + " (" + res.status + ")"); er.status = res.status; throw er; }
       const part = (data.candidates?.[0]?.content?.parts || []).find(p => p.inlineData && p.inlineData.data);
       if(!part) throw new Error("no audio returned");
       const bin = atob(part.inlineData.data), n = bin.length >> 1;
@@ -1666,7 +1780,11 @@ async function ttsBuffer(text, emo){
       buf.copyToChannel(f32, 0);
       spkGot = true;
       return buf;
-    }catch(e){ lastErr = e; await new Promise(r => setTimeout(r, 350 * (a + 1))); }
+    }catch(e){
+      lastErr = e; spkErr = e && e.message ? e.message : String(e);
+      if(e && e.status === 429 && tries[a + 1] === model) a++;     /* quota used up: retrying the same model at once only makes it worse */
+      await new Promise(r => setTimeout(r, 300));
+    }
   }
   throw lastErr;
 }
