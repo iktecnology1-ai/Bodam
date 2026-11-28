@@ -348,7 +348,7 @@
 <script>
 /* ===== Config ===== */
 const SUPPORT_EMAIL = "iktecnology1@gmail.com";
-const APP_VERSION = "1.6 Beta";
+const APP_VERSION = "1.7 Beta";
 const TTS_MODEL = "gemini-3.1-flash-tts-preview";   // human-like voice (uses your Gemini API key)
 const VOICE_MALE = "Charon", VOICE_FEMALE = "Kore";
 // Paste the OAuth Client ID (Web application) from Google Cloud Console > APIs & Services > Credentials here.
@@ -982,7 +982,7 @@ async function liveContext(q){
   const t = q.toLowerCase();
   const wantWx = /(mausam|mosam|weather|temperature|barish|baarish|\brain\b|garmi|thand|tapman|\btemp\b|मौसम)/.test(t);
   const wantNews = /(\bnews\b|khabar|khabren|khabrein|samachar|headline|\btaaza\b|\btaza\b|aaj kya ho raha|aaj kya hua|kya chal raha hai duniya|what'?s happening|what is happening|समाचार|खबर)/.test(t);
-  const wantLoc = /(kahan hoon|kahan hu|kaha hu|where am i|meri location|mera location|my location|which city|kaun si city|konsa shehar|mera shehar)/.test(t);
+  const wantLoc = /(\bkah(a|an|aan)\s+(hu|hoon|hun|hoo)\b|kahan\s+par\s+(hu|hoon)|where am i|where i am|(meri|mera|my|current)\s+(location|jagah|jagha|shehar|sheher|city)|location\s+(batao|bata|kya|dikhao|bolo)|which city|kaun si city|konsa shehar|kaunsa shehar)/.test(t);
   if(!wantWx && !wantNews && !wantLoc) return null;
   const stop = /^(aaj|abhi|yahan|yaha|mere|mera|meri|is|iska|ye|yeh|kal|today|current|the|tomorrow|local|ka|ki|ke|me|mein|batao|bata|bhai|boss)$/;
   let city = "";
@@ -1016,7 +1016,7 @@ let IDLE_ON = store.get("bodam_idle", "1") === "1", lastActive = Date.now(), nud
 const IDLE_SEC = 75;
 ["pointerdown", "keydown"].forEach(ev => document.addEventListener(ev, () => { lastActive = Date.now(); }, true));
 async function idleTick(){
-  if(!IDLE_ON || nudgeBusy || muted || !KEY) return;
+  if(!IDLE_ON || idleBlocked || nudgeBusy || muted || !KEY) return;
   if(document.visibilityState !== "visible") return;
   if(!(conversationMode || camOn)) return;
   if(state !== "idle" && state !== "listening") return;
@@ -1049,7 +1049,7 @@ async function handle(q){
     if(live && live.text) await replyStream(q, { label: q, instr: q + "\n\n[LIVE DATA just fetched from the internet and the phone. Use only this for the facts and answer in the user's language and style. " + (live.news ? "For news you may use up to 4 short sentences, one per headline." : "Keep it to 2 or 3 short sentences.") + " If it says data could not be fetched, say that kindly and tell what to do. DATA: " + live.text + "]" });
     else await replyStream(q);
   }catch(e){
-    $("said").textContent = "Error: " + e.message;
+    $("said").textContent = "Error: " + friendlyErr(e.message);
     setState("idle");
   }
 }
@@ -1104,18 +1104,19 @@ function pageSettings(){
     <div class="field"><label>Speech rate <span id="s_rv"></span></label><input id="s_rate" type="range" min="0.7" max="1.4" step="0.05"></div>
     <div class="toggle"><span>Voice replies</span><input id="s_voice" type="checkbox"></div>
     <div class="toggle"><span>Talk on its own when I am quiet</span><input id="s_idle" type="checkbox"></div>
+    <div class="toggle"><span>Use phone voice when Gemini voice quota is over</span><input id="s_pb" type="checkbox"></div>
     <button class="btn" id="s_save">${ic("i-save")}Save settings</button>
     <button class="btn ghost" id="s_clear">${ic("i-trash")}Clear chat memory</button>
     <p style="margin-top:16px;font-size:13px">Beta note: this browser-only version stores your own API key on this device. Do not use a key with sensitive or valuable access on a public/shared phone. A secure server backend is needed before public release. Get a key from Google AI Studio.</p>
      <div class="card" style="margin-top:12px">For microphone access, run BODAM from an HTTPS website and allow Microphone permission in Chrome site settings. Opening the HTML directly from Downloads may block voice input.</div>
     <div class="card" style="margin-top:12px">Phone app launching depends on Android, browser and installed apps. BODAM cannot silently control the whole phone from an HTML page. Calls are opened in the dialer; you must confirm them.</div>`);
-  $("s_key").value = KEY; $("s_gkey").value = GROQ_KEY; $("s_model").value = MODEL; $("s_lang").value = LANG; $("s_gender").value = VOICE_GENDER; $("s_rate").value = RATE; $("s_voice").checked = !muted; $("s_idle").checked = IDLE_ON; $("s_rv").textContent = RATE.toFixed(2) + "x";
+  $("s_key").value = KEY; $("s_gkey").value = GROQ_KEY; $("s_model").value = MODEL; $("s_lang").value = LANG; $("s_gender").value = VOICE_GENDER; $("s_rate").value = RATE; $("s_voice").checked = !muted; $("s_idle").checked = IDLE_ON; $("s_pb").checked = PHONE_BACKUP; $("s_rv").textContent = RATE.toFixed(2) + "x";
   $("s_rate").oninput = e => $("s_rv").textContent = (+e.target.value).toFixed(2) + "x";
   $("s_save").onclick = () => {
     KEY = cleanApiKey($("s_key").value); GROQ_KEY = cleanApiKey($("s_gkey").value); groqBad = false; MODEL = $("s_model").value; LANG = $("s_lang").value; VOICE_GENDER = $("s_gender").value; RATE = parseFloat($("s_rate").value); muted = !$("s_voice").checked;
     if(KEY && !/^[\x21-\x7E]+$/.test(KEY)) { alert("API key has an invalid special character. Please copy the key again from Google AI Studio."); return; }
     if(GROQ_KEY && !/^[\x21-\x7E]+$/.test(GROQ_KEY)) { alert("Groq key has an invalid special character. Please copy the key again from console.groq.com."); return; }
-    store.set("ik_groq_key",GROQ_KEY); IDLE_ON = $("s_idle").checked; store.set("bodam_idle", IDLE_ON ? "1" : "0"); store.set("ik_gemini_key",KEY); store.set("bodam_model",MODEL); store.set("ik_lang",LANG); store.set("ik_rate",RATE); store.set("ik_muted",muted?"1":"0"); store.set("bodam_voice_gender",VOICE_GENDER);
+    store.set("ik_groq_key",GROQ_KEY); IDLE_ON = $("s_idle").checked; store.set("bodam_idle", IDLE_ON ? "1" : "0"); PHONE_BACKUP = $("s_pb").checked; store.set("bodam_phone_backup", PHONE_BACKUP ? "1" : "0"); store.set("ik_gemini_key",KEY); store.set("bodam_model",MODEL); store.set("ik_lang",LANG); store.set("ik_rate",RATE); store.set("ik_muted",muted?"1":"0"); store.set("bodam_voice_gender",VOICE_GENDER);
     syncSpk(); closePage(); $("said").textContent = "Settings saved. Active model: " + (GROQ_KEY ? "Groq + " : "") + MODEL;
   };
   $("s_clear").onclick = () => { history = []; $("said").textContent = "Chat memory cleared."; closePage(); };
@@ -1145,7 +1146,7 @@ async function deleteAccount(){
     return;
   }
   try{
-    ["bodam_user","bodam_profile","bodam_chats","bodam_model","bodam_voice_gender","bodam_haptic","bodam_contacts","bodam_idle","ik_groq_key","ik_gemini_key","ik_lang","ik_muted","ik_rate"].forEach(k => localStorage.removeItem(k));
+    ["bodam_user","bodam_profile","bodam_chats","bodam_model","bodam_voice_gender","bodam_haptic","bodam_contacts","bodam_phone_backup","bodam_idle","ik_groq_key","ik_gemini_key","ik_lang","ik_muted","ik_rate"].forEach(k => localStorage.removeItem(k));
   }catch(e){}
   profile = null; KEY = ""; chats = []; HAPTIC = true;
   closePage(); signOut();
@@ -1673,7 +1674,7 @@ async function pageNews(){
     const d = await res.json(); if(!res.ok) throw new Error(d.error?.message || "News request failed");
     const lines = (d.candidates?.[0]?.content?.parts?.map(q => q.text).join("") || "").split("\n").map(l => l.replace(/^[\s*\-\d.]+/,"").trim()).filter(Boolean);
     box.innerHTML = lines.length ? lines.map(l => `<div class="newsI">${esc(l)}</div>`).join("") + `<p style="opacity:.5;font-size:12px;margin-top:10px">Via Gemini with Google Search</p>` : "No headlines found.";
-  }catch(e){ box.textContent = "Could not load news: " + e.message; }
+  }catch(e){ box.textContent = "Could not load news: " + friendlyErr(e.message); }
 }
 
 /* ================= v2: fast streaming reply + emotional voice + camera ================= */
@@ -1685,6 +1686,13 @@ const EMO = {
 };
 const EMO_PROMPT = "Always begin your reply with exactly one emotion tag in square brackets, chosen from [warm] [happy] [excited] [caring] [sad] [calm] [serious], matching the feeling the user needs right now. Then the reply itself. Talk like a real emotional close friend: show feelings, use natural Hinglish, short sentences. STRICT LENGTH: at most 2 short sentences and under 25 words in total, unless the user clearly asks for a long explanation. Never ramble. If an image is attached it is a live snapshot from the user's phone camera: describe and help based on what you actually see, and say honestly when you cannot tell. ";
 const LIVING = "Talk like a living person sitting inside the phone, not like a robot or a search engine: warm, curious and emotional (happy, caring, playful, worried), with small natural reactions, and sometimes a short follow-up question. Keep every reply very short (max 2 short sentences) and spoken-style, never lists. If the user sincerely asks whether you are human or an AI, answer honestly that you are an AI companion. If the user asks what update or new feature you need, answer with 2 or 3 concrete ideas about your own abilities (for example remembering things, live news and weather, talking on your own, a faster voice) and never with the date or time. Call the user by their name now and then, like a close friend, and remember what they tell you.";
+function friendlyErr(msg){
+  msg = String(msg || "");
+  if(/quota|rate.?limit|exceeded|\b429\b/i.test(msg)) return "Gemini free limit (quota) is over. Wait for it to reset, or paste a new Gemini key in Settings.";
+  return msg.slice(0, 150);
+}
+let PHONE_BACKUP = store.get("bodam_phone_backup", "0") === "1", idleBlocked = false;
+window.addEventListener("load", () => setTimeout(() => { try{ toast("BODAM v" + APP_VERSION); }catch(e){} }, 1500));
 let LOC = null;   /* the phone's place, only after the user asked for weather or location; kept in memory only */
 function lifeContext(){
   const d = new Date(), h = d.getHours();
@@ -1730,7 +1738,11 @@ async function spkLoop(my){
   }
   if(my === ttsToken){
     spkRun = false;
-    if(spkFail && !spkPlayed) setState("idle", "Voice problem: " + String(spkErr || "unknown error").slice(0, 150));
+    if(spkFail && !spkPlayed){
+      if(/quota|rate.?limit|exceeded|\b429\b/i.test(spkErr)) idleBlocked = true;        /* do not keep trying to talk on its own while the quota is over */
+      if(PHONE_BACKUP && lastSpoken && !muted && speechEngine && Utterance){ speakBrowser(lastSpoken); return; }
+      setState("idle", "Voice problem: " + friendlyErr(spkErr || "unknown error"));
+    }
     else setState("idle");
     resumeConversation();
   }
@@ -1778,7 +1790,7 @@ async function ttsBuffer(text, emo){
       }
       const buf = audioCtx.createBuffer(1, n, 24000);
       buf.copyToChannel(f32, 0);
-      spkGot = true;
+      spkGot = true; idleBlocked = false;
       return buf;
     }catch(e){
       lastErr = e; spkErr = e && e.message ? e.message : String(e);
