@@ -465,7 +465,7 @@ async function transcribe(b64){
   const res = await gPost(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
     contents:[{ role:"user", parts:[
       { inlineData:{ mimeType:"audio/wav", data:b64 } },
-      { text:"Transcribe the speech in this audio exactly as spoken. It may be Hindi, English or a mix. Write Hindi words in Roman letters (Hinglish), keep English words as they are. Output only the transcript. If there is no clear speech, output exactly: NO_SPEECH" }
+      { text:"Transcribe the speech in this audio exactly as spoken. It may be Hindi, English or a mix. Preserve app names accurately (especially WhatsApp, YouTube, Instagram, Telegram, Google Maps) and command words such as open, kholo, play, stop. Write Hindi words in Roman letters (Hinglish), keep English words as they are. Output only the transcript. If there is no clear speech, output exactly: NO_SPEECH" }
     ]}]
   });
   const data = await res.json();
@@ -808,6 +808,14 @@ async function playSong(song){
 async function localCommand(q){
   const t = q.toLowerCase().trim();
   const open = (url, msg) => { window.open(url, "_blank"); return msg; };
+
+  // Fast deterministic app-opening commands (avoid a slow AI package-name guess for known apps).
+  const appOpenIntent = /(?:\b(?:open|launch|start)\b|\b(?:khol|kholo|khol do|chalu kar|chalu karo)\b|\b(?: खोल|खोलो|खोल दो|ओपन)\b)/i.test(t);
+  if(appOpenIntent){
+    const cleaned = t.replace(/(?:\b(?:open|launch|start|please|plz|app|application|khol|kholo|khol do|chalu|kar|karo|kro|do|dena|ko|the|my|mera|meri|bhai|jaldi|ab)\b|खोल|खोलो|खोल दो|ओपन|ऐप|एप)/gi," ").replace(/\s+/g," ").trim();
+    const appHit = APPS.find(a => a[2].some(alias => cleaned === alias || cleaned.includes(alias)));
+    if(appHit){ go(appIntent(appHit[1]), "Open " + appHit[0]); return "Opening " + appHit[0] + "."; }
+  }
 
   // Songs: "<song> chala de youtube pe", "play <song> on youtube"
   const wantsSong = /(song|gana|gaana|gaane|music|गाना|सॉन्ग|गाने)/.test(t) || /(youtube|you tube|यूट्यूब)/.test(t);
@@ -1599,7 +1607,7 @@ async function ttsBuffer(text, emo){
   const feel = EMO[emo] || EMO.warm;
   const style = "Speak in " + (male ? "a deep, warm, natural human male voice" : "a soft, warm, natural human female voice")
     + ", with real human emotion: " + feel + ". Natural pauses and feeling, like a close friend talking, never robotic. Indian accent, pronounce Hindi words naturally.";
-  const models = [TTS_MODEL, TTS_MODEL, TTS_FALLBACK];
+  const models = [TTS_MODEL, TTS_FALLBACK];
   let lastErr = null;
   for(let a = 0; a < models.length; a++){
     try{
@@ -1624,7 +1632,7 @@ async function ttsBuffer(text, emo){
       const buf = audioCtx.createBuffer(1, n, 24000);
       buf.copyToChannel(f32, 0);
       return buf;
-    }catch(e){ lastErr = e; await new Promise(r => setTimeout(r, 350 * (a + 1))); }
+    }catch(e){ lastErr = e; await new Promise(r => setTimeout(r, 180)); }
   }
   throw lastErr;
 }
