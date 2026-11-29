@@ -383,7 +383,7 @@ let KEY = cleanApiKey(store.get("ik_gemini_key",""));
 if(KEY) store.set("ik_gemini_key", KEY);
 /* Optional Groq key: much faster understanding and replies. Voice (talking) still uses the Gemini key. If Groq ever fails, BODAM quietly uses Gemini. */
 let GROQ_KEY = cleanApiKey(store.get("ik_groq_key", "")), groqBad = false;
-const GROQ_CHAT = "llama-3.3-70b-versatile", GROQ_VISION = "meta-llama/llama-4-scout-17b-16e-instruct", GROQ_STT = "whisper-large-v3-turbo";
+const GROQ_CHAT = "llama-3.3-70b-versatile", GROQ_VISION = "meta-llama/llama-4-scout-17b-16e-instruct", GROQ_STT = "whisper-large-v3-turbo", GROQ_STT_BEST = "whisper-large-v3";
 function groqFail(status){ if(status !== 429 && status < 500) groqBad = true; }
 async function groqChat(sys, userText, img){
   const msgs = [{ role:"system", content: sys }];
@@ -394,24 +394,32 @@ async function groqChat(sys, userText, img){
   msgs.push({ role:"user", content: img ? [{ type:"text", text:userText }, { type:"image_url", image_url:{ url:"data:image/jpeg;base64," + img } }] : userText });
   const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method:"POST", headers:{ "Content-Type":"application/json", "Authorization":"Bearer " + GROQ_KEY },
-    body: JSON.stringify({ model: img ? GROQ_VISION : GROQ_CHAT, messages: msgs, stream:true, temperature:0.8, max_tokens:160 })
+    body: JSON.stringify({ model: img ? GROQ_VISION : GROQ_CHAT, messages: msgs, stream:true, temperature:0.8, max_tokens:300 })
   });
   if(!res.ok){ groqFail(res.status); throw new Error("Groq " + res.status); }
   return res;
 }
+function contactNames(){
+  try{ return getContacts().slice(0, 25).map(c => c.d || c.n).concat(profile && profile.name ? [profile.name] : []).join(", ").slice(0, 160); }catch(e){ return ""; }
+}
 async function groqTranscribe(b64){
   const bin = atob(b64), u8 = new Uint8Array(bin.length);
   for(let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-  const fd = new FormData();
-  fd.append("file", new Blob([u8], { type:"audio/wav" }), "audio.wav");
-  fd.append("model", GROQ_STT); fd.append("temperature", "0"); fd.append("response_format", "json");
-  fd.append("prompt", "Namaste, kya haal hai? Main theek hoon. WhatsApp khol do. Hinglish in Roman letters, not Devanagari.");
-  const r = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", { method:"POST", headers:{ Authorization:"Bearer " + GROQ_KEY }, body: fd });
-  if(!r.ok){ groqFail(r.status); return null; }
-  const d = await r.json(); const t = (d.text || "").trim();
-  if(!t) return "NO_SPEECH";
-  if(/[\u0600-\u06FF\u0900-\u097F]/.test(t)) return null;      /* Hindi/Urdu script: let Gemini write it in Roman letters so commands keep working */
-  return t;
+  const names = contactNames();
+  const prompt = "Namaste, kya haal hai? Main theek hoon. WhatsApp khol do. Hamid ko message bhej do. Hinglish in Roman letters, not Devanagari." + (names ? " Names: " + names + "." : "");
+  /* the accurate model first; if it is busy, the fast one */
+  for(const model of [GROQ_STT_BEST, GROQ_STT]){
+    const fd = new FormData();
+    fd.append("file", new Blob([u8], { type:"audio/wav" }), "audio.wav");
+    fd.append("model", model); fd.append("temperature", "0"); fd.append("response_format", "json"); fd.append("prompt", prompt);
+    const r = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", { method:"POST", headers:{ Authorization:"Bearer " + GROQ_KEY }, body: fd });
+    if(!r.ok){ if(r.status === 429 || r.status >= 500) continue; groqFail(r.status); return null; }
+    const d = await r.json(); const t = (d.text || "").trim();
+    if(!t) return "NO_SPEECH";
+    if(/[\u0600-\u06FF\u0900-\u097F]/.test(t)) return null;      /* Hindi/Urdu script: let Gemini write it in Roman letters so commands keep working */
+    return t;
+  }
+  return null;
 }
 let LANG  = store.get("ik_lang","hi-IN");
 let RATE  = parseFloat(store.get("ik_rate","1"));
@@ -489,6 +497,10 @@ function wavBase64(chunks, inRate){
   let len = 0; chunks.forEach(c => len += c.length);
   const all = new Float32Array(len); let o = 0;
   chunks.forEach(c => { all.set(c, o); o += c.length; });
+  /* bring a quiet voice up to a clear level before it is sent for understanding */
+  let pk = 0; for(let i = 0; i < len; i++){ const a = Math.abs(all[i]); if(a > pk) pk = a; }
+  const gain = pk > 0.002 ? Math.min(8, 0.9 / pk) : 1;
+  if(gain > 1.2) for(let i = 0; i < len; i++) all[i] *= gain;
   const ratio = inRate / 16000, outLen = Math.floor(len / ratio);
   const pcm = new Int16Array(outLen);
   for(let i = 0; i < outLen; i++){
@@ -514,7 +526,7 @@ async function transcribe(b64){
   const res = await gPost(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
     contents:[{ role:"user", parts:[
       { inlineData:{ mimeType:"audio/wav", data:b64 } },
-      { text:"Transcribe the speech in this audio exactly as spoken. It may be Hindi, English or a mix. Write Hindi words in Roman letters (Hinglish), keep English words as they are. Output only the transcript. If there is no clear speech, output exactly: NO_SPEECH" }
+      { text:"Names that may appear: " + contactNames() + ". Transcribe the speech in this audio exactly as spoken. It may be Hindi, English or a mix. Write Hindi words in Roman letters (Hinglish), keep English words as they are. Output only the transcript. If there is no clear speech, output exactly: NO_SPEECH" }
     ]}]
   });
   const data = await res.json();
@@ -567,7 +579,7 @@ async function listenGemini(){
   let proc = null;
   const mute = ctx.createGain(); mute.gain.value = 0;
   const chunks = [];
-  let heard = false, hits = 0, silence = 0, total = 0, done = false, n = 0, peak = 0, floor = 1, th = 0.012;
+  let heard = false, hits = 0, silence = 0, total = 0, done = false, n = 0, peak = 0, floor = 1, th = 0.009;
   recAborted = false;
   setState("listening","Listening… speak now");
   tit();
@@ -595,11 +607,11 @@ async function listenGemini(){
     n++; total += ms; if(rms > peak) peak = rms;
     micLevel += (rms - micLevel) * 0.5;
     /* learn the room noise from the first moments (skip the first ~250ms: the start sound) */
-    if(n > 3 && n <= 10){ if(rms < floor) floor = rms; th = Math.max(0.010, Math.min(0.04, floor * 3)); }
+    if(n > 3 && n <= 10){ if(rms < floor) floor = rms; th = Math.max(0.007, Math.min(0.03, floor * 2.5)); }
     if(n <= 3) return;
     if(rms > th){ hits++; if(hits >= 2){ heard = true; lastActive = Date.now(); } silence = 0; }
     else { if(hits < 2) hits = 0; if(heard) silence += ms; }
-    if((heard && silence > 700) || total > 25000 || (!heard && total > 10000)) finish();
+    if((heard && silence > 600) || total > 25000 || (!heard && total > 10000)) finish();
   };
   proc = await makeRec(ctx, onChunk);
   if(done){ try{ proc.disconnect(); }catch(e){} return; }
@@ -690,6 +702,16 @@ function speak(text, emo){
     return;
   }
   speakBrowser(text);
+}
+function browserSay(text, my){
+  return new Promise(res => {
+    try{
+      const u = new Utterance(String(text)); u.lang = detectSpeechLanguage(text);
+      const v = chooseSpeechVoice(u.lang); if(v){ u.voice = v; u.lang = v.lang || u.lang; }
+      u.rate = Math.min(1.05, Math.max(0.85, RATE)); u.onend = () => res(); u.onerror = () => res();
+      setState("speaking"); speechEngine.speak(u);
+    }catch(e){ res(); }
+  });
 }
 function speakBrowser(text){
   if (muted) { setState("idle"); return; }
@@ -1618,15 +1640,74 @@ function normNumber(raw){
   if(d.length === 11 && d[0] === "0") return "91" + d.slice(1);
   return d;
 }
-function findContact(name){
-  const n = String(name || "").toLowerCase().trim(); if(!n) return null;
-  const list = getContacts();
-  return list.find(c => c.n === n) || list.find(c => c.n.includes(n) || n.includes(c.n)) || null;
+const lev = (a, b) => {
+  const m = a.length, n = b.length; if(Math.abs(m - n) > 1) return 9;
+  const d = Array.from({ length:m + 1 }, (_, i) => [i]); for(let j = 1; j <= n; j++) d[0][j] = j;
+  for(let i = 1; i <= m; i++) for(let j = 1; j <= n; j++) d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+  return d[m][n];
+};
+function nameTokens(x){
+  const t = String(x || "").toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
+  const f = t.filter(w => !/^(bhai|bhaiya|ji|sir|bro|madam)$/.test(w));
+  return f.length ? f : t;
+}
+/* all saved contacts that fit the spoken name: "Hamid" finds "Hamid Bhai", and "Hameed" is close enough too */
+function findContacts(name){
+  const qt = nameTokens(name); if(!qt.length) return [];
+  const scored = [];
+  getContacts().forEach(c => {
+    const ct = nameTokens(c.d || c.n); let total = 0;
+    for(const w of qt){
+      let best = 0;
+      for(const x of ct){
+        let sc = 0;
+        if(x === w) sc = 3; else if(w.length >= 3 && (x.startsWith(w) || (w.startsWith(x) && x.length >= 3))) sc = 2; else if(w.length >= 4 && lev(w, x) <= 1) sc = 1;
+        if(sc > best) best = sc;
+      }
+      if(!best){ total = 0; break; } total += best;
+    }
+    if(total) scored.push({ c, total });
+  });
+  if(!scored.length) return [];
+  const top = Math.max(...scored.map(x => x.total)), seen = {}, out = [];
+  scored.filter(x => x.total === top).forEach(x => { if(!seen[x.c.p]){ seen[x.c.p] = 1; out.push(x.c); } });
+  const full = String(name).toLowerCase().trim(), exact = out.filter(c => (c.d || c.n).toLowerCase().includes(full));
+  return (exact.length && exact.length < out.length ? exact : out).slice(0, 5);
+}
+function showChoices(items){
+  const el = $("actLink"); if(!el) return; el.innerHTML = "";
+  items.forEach(([label, fn]) => { const b = document.createElement("button"); b.className = "actBtn"; b.style.cssText = "border:none;font-family:inherit;margin:4px"; b.textContent = label; b.onclick = fn; el.appendChild(b); });
+}
+/* one time: pick your contacts (use Select all) and BODAM remembers them, so next time it finds the person itself */
+async function importContacts(then){
+  try{
+    const picked = await navigator.contacts.select(["name", "tel"], { multiple:true });
+    if(!picked || !picked.length) return;
+    const list = getContacts(); let add = 0;
+    picked.forEach(c => {
+      const nm = ((c.name && c.name[0]) || "").trim(), num = c.tel && c.tel[0] ? normNumber(c.tel[0]) : "";
+      if(!nm || !num) return;
+      const rec = { n:nm.toLowerCase(), d:nm, p:num }, i = list.findIndex(x => x.p === num);
+      if(i >= 0) list[i] = rec; else { list.push(rec); add++; }
+    });
+    saveContacts(list); toast(add + " naye contacts yaad ho gaye");
+    if(then) then();
+  }catch(e){ toast("Contact picker band ho gaya"); }
+}
+function composeAfterImport(it, name){
+  const f = findContacts(name);
+  if(f.length === 1) composeMessage(it.app, f[0].p, it.text);
+  else if(f.length > 1) showChoices(f.map(c => [(c.d || c.n) + " (+" + String(c.p).slice(-10) + ")", () => composeMessage(it.app, c.p, it.text)]));
+  else toast(name + " in contacts mein nahi mila");
 }
 function composeMessage(app, number, text){
   const enc = encodeURIComponent(text || "");
   if(app === "sms") go("sms:" + (number ? "+" + number : "") + (text ? "?body=" + enc : ""), "Open SMS");
-  else go("https://wa.me/" + (number || "") + (text ? "?text=" + enc : ""), "Open WhatsApp");
+  else{
+    const web = "https://wa.me/" + (number || "") + (text ? "?text=" + enc : "");
+    /* whatsapp:// opens the WhatsApp app itself; the website is only used if the app is missing */
+    go("intent://send/?" + (number ? "phone=" + number + "&" : "") + "text=" + enc + "#Intent;scheme=whatsapp;package=com.whatsapp;S.browser_fallback_url=" + encodeURIComponent(web) + ";end", "Open WhatsApp");
+  }
 }
 async function parseMessageIntent(q){
   const res = await gPost(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
@@ -1642,10 +1723,14 @@ async function parseMessageIntent(q){
   return { app: /sms/i.test(j.app) ? "sms" : "whatsapp", to: String(j.to || "").trim(), text: String(j.text || "").trim() };
 }
 function pageContacts(){
-  listPage("Contacts", getContacts(), x => esc(x.n + " — +" + x.p),
+  listPage("Contacts", getContacts(), x => esc((x.d || x.n) + " — +" + x.p),
     i => { const l = getContacts(); l.splice(i, 1); saveContacts(l); pageContacts(); },
     () => { saveContacts([]); pageContacts(); },
-    'No contacts yet. Say "save contact Rahul 9876543210".');
+    'No contacts yet. Tap "Import contacts" below, or say "save contact Rahul 9876543210".');
+  if(navigator.contacts && navigator.contacts.select){
+    $("pbody").insertAdjacentHTML("beforeend", '<button class="obBtn" id="cImp" style="margin-top:14px">Import contacts from phone</button>');
+    $("cImp").onclick = () => importContacts(pageContacts);
+  }
 }
 async function messageCommand(q){
   const t = q.toLowerCase().trim();
@@ -1655,6 +1740,10 @@ async function messageCommand(q){
     if(!num) return "That number looks too short. Please say the full number.";
     const l = getContacts().filter(c => c.n !== name); l.push({ n:name, p:num }); saveContacts(l);
     return "Saved " + name + " in your contacts on this phone.";
+  }
+  if(/(import contacts|contacts import|contacts sync|contacts yaad kar|saare contacts)/.test(t)){
+    if(navigator.contacts && navigator.contacts.select){ setBtn("Choose contacts", () => importContacts()); return "Button dabao aur contacts chuno, Select all bhi kar sakte ho. Phir main khud dhundh lunga."; }
+    return "Is browser mein contact picker nahi hai. Android Chrome mein try karo.";
   }
   if(/(mere contacts|my contacts|contact list|contacts dikha)/.test(t)){ pageContacts(); return "Here are your saved contacts."; }
 
@@ -1672,33 +1761,41 @@ async function messageCommand(q){
 
   let number = normNumber(it.to), name = number ? "" : it.to;
   if(!number){ const dm = q.replace(/(\d)[\s-](?=\d)/g, "$1").match(/\+?\d{10,13}/); if(dm) number = normNumber(dm[0]); }
-  if(!number && name){ const c = findContact(name); if(c) number = c.p; }
   const app = it.app === "sms" ? "SMS" : "WhatsApp";
-
+  let who = number ? "+" + number : "";
+  if(!number && name){
+    const found = findContacts(name);
+    if(found.length === 1){ number = found[0].p; who = found[0].d || name; }
+    else if(found.length > 1){
+      if(!it.text) return "Kya message bhejna hai? Bolo.";
+      showChoices(found.map(c => [(c.d || c.n) + " (+" + String(c.p).slice(-10) + ")", () => composeMessage(it.app, c.p, it.text)]));
+      return name + " naam ke " + found.length + " contacts mile. Screen par chuno, kaun sa?";
+    }
+  }
   if(number){
     composeMessage(it.app, number, it.text);
-    const who = (name && findContact(name)) ? name : "+" + number;
-    return it.text
-      ? "Your " + app + " message to " + who + " is ready. Check it and tap send."
-      : "Opening " + app + " with " + who + ". Next time say the message too, like: " + app + " Rahul, I will be late.";
+    return it.text ? who + " ko " + app + " message ready hai. Button dabao aur send karo." : who + " ki chat khol raha hu. Message bhi bolo, jaise: " + app + " " + (name || "Rahul") + ", main late hu.";
   }
-  if(!it.text) return "Who should I message, and what should I say?";
-
+  if(!it.text) return "Kisko message karna hai, aur kya likhna hai?";
   if(navigator.contacts && navigator.contacts.select){
-    setBtn("Choose contact", async () => {
+    if(!getContacts().length){
+      setBtn("Choose contacts", () => importContacts(() => composeAfterImport(it, name)));
+      return "Pehli baar apne contacts chun lo, Select all bhi kar sakte ho. Phir " + (name || "naam") + " main khud dhundh lunga.";
+    }
+    setBtn("Choose " + (name || "contact"), async () => {
       try{
         const picked = await navigator.contacts.select(["name", "tel"], { multiple:false });
         const num = picked && picked[0] && picked[0].tel && picked[0].tel[0] ? normNumber(picked[0].tel[0]) : "";
-        if(!num){ toast("No valid number found for that contact"); return; }
-        if(name){ const l = getContacts().filter(c => c.n !== name.toLowerCase()); l.push({ n:name.toLowerCase(), p:num }); saveContacts(l); }
+        if(!num){ toast("Is contact ka number nahi mila"); return; }
+        const nm = (picked[0].name && picked[0].name[0]) || name || "contact";
+        const l = getContacts().filter(c => c.p !== num); l.push({ n:String(nm).toLowerCase(), d:nm, p:num }); saveContacts(l);
         composeMessage(it.app, num, it.text);
-        toast("Message ready. Tap send.");
-      }catch(e){ toast("Contact picker was closed"); }
+      }catch(e){ toast("Contact picker band ho gaya"); }
     });
-    return "I don't have " + (name || "that contact") + "'s number yet. Tap Choose contact and pick them. Next time I will remember.";
+    return (name || "Ye contact") + " mere paas save nahi hai. Button dabao aur chuno, agli baar khud bhejunga.";
   }
   composeMessage(it.app, "", it.text);
-  return "I don't have " + (name || "that contact") + "'s number, so I opened " + app + " with your message. Choose the contact there and tap send. You can also say: save contact " + (name || "Rahul") + " followed by the number.";
+  return app + " khol diya, wahan contact chuno. Contact picker is browser mein nahi hai.";
 }
 function featureCommand(q){
   const t = q.toLowerCase().trim(); let m;
@@ -1783,12 +1880,13 @@ function spkAdd(text, emo){
   if(!clean) return;
   const my = ttsToken;
   /* the first sentence is requested alone so it comes back as fast as possible; the others follow right after it */
-  let pr;
-  if(spkIdx === 0){ pr = ttsBuffer(clean, emo); spkGate = pr.then(() => {}, () => {}); }
-  else pr = (spkGate || Promise.resolve()).then(() => ttsBuffer(clean, emo));
+  /* one voice request at a time, in order: parallel requests hit the rate limit and sentences got lost */
+  const prev = spkGate || Promise.resolve();
+  const pr = prev.then(() => (my === ttsToken ? ttsBuffer(clean, emo) : null));
+  spkGate = pr.then(() => {}, () => {});
   spkIdx++;
   pr.catch(() => {});
-  spkQ.push(pr);
+  spkQ.push({ pr, text: clean });
   if(!spkRun) spkLoop(my);
 }
 function spkEnd(){
@@ -1800,9 +1898,11 @@ async function spkLoop(my){
   while(my === ttsToken){
     if(!spkQ.length){ if(spkDone) break; await new Promise(r => setTimeout(r, 40)); continue; }
     let buf = null;
-    try{ buf = await spkQ.shift(); }catch(e){ buf = null; spkFail = true; }
+    const item = spkQ.shift();
+    try{ buf = await item.pr; }catch(e){ buf = null; spkFail = true; }
     if(my !== ttsToken) return;
     if(buf){ spkPlayed = true; await playBuf(buf, my); }
+    else if(PHONE_BACKUP && speechEngine && Utterance && !muted){ spkPlayed = true; await browserSay(item.text, my); }
   }
   if(my === ttsToken){
     spkRun = false;
@@ -1829,10 +1929,10 @@ async function ttsBuffer(text, emo){
   const male = VOICE_GENDER !== "female";
   const feel = EMO[emo] || EMO.warm;
   const style = "Speak in " + (male ? "a deep, warm, natural human male voice" : "a soft, warm, natural human female voice")
-    + ", with real human emotion: " + feel + ". Natural pauses, like a close friend talking, never robotic. Indian accent, pronounce Hindi words naturally.";
+    + ", with real human emotion: " + feel + ". Natural pauses, like a close friend talking, never robotic. Speak clearly and distinctly at a steady medium pace and pronounce every word fully. Indian accent, pronounce Hindi words naturally.";
   let lastErr = null;
   /* same voice model for the whole reply, so the voice never changes in the middle. The backup model is tried only if the first sentence cannot be made with the main one (for example when its quota is used up). */
-  const tries = [spkModel, spkModel];
+  const tries = [spkModel, spkModel, spkModel, spkModel];
   if(!spkGot && spkModel === TTS_MODEL) tries.push(TTS_FALLBACK);
   for(let a = 0; a < tries.length; a++){
     const model = tries[a];
@@ -1862,8 +1962,8 @@ async function ttsBuffer(text, emo){
       return buf;
     }catch(e){
       lastErr = e; spkErr = e && e.message ? e.message : String(e);
-      if(e && e.status === 429 && tries[a + 1] === model) a++;     /* quota used up: retrying the same model at once only makes it worse */
-      await new Promise(r => setTimeout(r, 300));
+      if(/PerDay|per day/i.test(spkErr)) break;      /* the daily limit is over: waiting will not help */
+      await new Promise(r => setTimeout(r, e && e.status === 429 ? 1500 : 500 * (a + 1)));
     }
   }
   throw lastErr;
