@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>BODAM — Voice Assistant</title>
 <style>
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0;padding:0}
@@ -80,14 +80,6 @@
   #moreMenu .mTitle{padding:10px 12px 6px;font-size:13px;color:#8ea3d6;max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #moreMenu .item.out{color:#ff8d8d}#moreMenu .item.out .ic{color:#ff8d8d}
   #moreMenu hr{border:none;border-top:1px solid #ffffff12;margin:4px 6px}
-  /* Account sheet */
-  #accSheet{max-height:82vh;overflow-y:auto;position:fixed;left:0;right:0;bottom:0;max-width:480px;margin:0 auto;background:#111a2d;border-top-left-radius:22px;border-top-right-radius:22px;border:1px solid #ffffff1a;padding:22px 20px 26px;z-index:41;display:none}
-  #accSheet.open{display:block}
-  .accTop{display:flex;align-items:center;gap:14px;margin-bottom:14px}
-  #accSheet .item{padding:14px 6px;font-size:16px}
-  #accSheet .item.out,#accSheet .item.out .ic{color:#ff8d8d}
-  #accSheet hr{border:none;border-top:1px solid #ffffff12;margin:8px 0}
-  .accTop b{display:block;font-size:17px}.accTop span{font-size:13px;color:#8ea3d6;word-break:break-all}
 
 
   /* Settings page (Claude-style) */
@@ -206,6 +198,13 @@
 #camVid{width:100%;height:100%;object-fit:cover;display:block}
 #camWrap .live{position:absolute;left:6px;top:6px;font-size:10px;font-weight:700;letter-spacing:.06em;background:#e5334d;color:#fff;border-radius:6px;padding:2px 6px}
 #camWrap .flip{position:absolute;right:6px;bottom:6px;font-size:10px;background:#000a;color:#fff;border-radius:6px;padding:3px 6px}
+#mini{position:fixed;top:72px;left:12px;right:12px;max-width:456px;margin:0 auto;display:none;gap:10px;align-items:center;background:#111a2df2;border:1px solid #ffffff1a;border-radius:16px;padding:8px;z-index:15}
+#mini.show{display:flex}
+#mini iframe,#ytBox{width:128px;height:72px;border:0;border-radius:10px;flex-shrink:0;background:#000}
+.miniR{flex:1;min-width:0}
+#miniT{font-size:13px;color:#dbe6ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:8px}
+.miniB{display:flex;gap:8px}
+.miniB button{background:#ffffff14;border:none;color:#fff;border-radius:10px;padding:7px 14px;font-size:13px;cursor:pointer}
 </style>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#050a14">
@@ -259,7 +258,7 @@
     <h1 class="homeTitle">WELCOME TO<br>BODAM</h1>
     <p class="homeSubtitle">Your personal AI space.</p>
     <div class="homeOrbStage" aria-label="Animated blue holographic energy orb">
-      <canvas id="homeOrbCanvas" width="640" height="640"></canvas>
+      <canvas id="homeOrbCanvas" width="480" height="480"></canvas>
     </div>
     <button id="googleSignIn" type="button"><svg class="gLogo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span>Sign in with Google</span></button>
 
@@ -281,7 +280,7 @@
     <div id="obStep2" class="obStep" style="display:none">
       <h2>How old are you?</h2>
       <p>This helps BODAM tailor its replies to you.</p>
-      <input id="obAge" type="number" inputmode="numeric" placeholder="Age" min="3" max="120">
+      <input id="obAge" type="number" inputmode="numeric" placeholder="Age" min="13" max="120">
       <div class="obErr" id="obErr2"></div>
       <button class="obBtn" id="obDone" type="button">Continue</button>
       <button class="obBack" id="obBack" type="button">Back</button>
@@ -299,7 +298,7 @@
     </div>
   </div>
 
-  <canvas id="orb" width="640" height="640"></canvas>
+  <canvas id="orb" width="480" height="480"></canvas>
 
   <div class="text">
     <div id="said">Tap the mic and start talking.</div>
@@ -336,8 +335,8 @@
   </div>
 </nav>
 <div id="moreMenu"></div>
+<div id="mini"><div id="ytBox"></div><div class="miniR"><div id="miniT"></div><div class="miniB"><button id="miniP" type="button">Pause</button><button id="miniX" type="button">Close</button></div></div></div>
 <div id="toast"></div>
-<div id="accSheet"></div>
 
 <!-- Info / settings page -->
 <div id="page">
@@ -354,6 +353,8 @@ const VOICE_MALE = "Charon", VOICE_FEMALE = "Kore";
 // Paste the OAuth Client ID (Web application) from Google Cloud Console > APIs & Services > Credentials here.
 // Add this to Authorized JavaScript origins: https://iktecnology1-ai.github.io
 const GOOGLE_CLIENT_ID = "";
+// Optional: your own YouTube Data API v3 key (separate from Firebase, restricted to your site). Without it BODAM finds songs with Gemini + Google Search.
+const YOUTUBE_API_KEY = "";
 
 // FIREBASE (recommended): Firebase Console > Project settings > Your apps > Web app > Config. Paste the values here.
 // Also enable Authentication > Sign-in method > Google, and add iktecnology1-ai.github.io under Authentication > Settings > Authorized domains.
@@ -417,6 +418,10 @@ let RATE  = parseFloat(store.get("ik_rate","1"));
 let muted = store.get("ik_muted","0") === "1";
 let VOICE_GENDER = store.get("bodam_voice_gender", "male"); // male | female | auto
 let state = "idle", history = [];
+let YT_KEY = cleanApiKey(store.get("ik_yt_key",""));
+let ytPlayer = null, ytReady = false, nowPlaying = "";
+let BAT = null, sessionTurns = 0, PREV_SEEN = parseInt(store.get("bodam_seen","0"),10) || 0;
+try{ if(navigator.getBattery) navigator.getBattery().then(b => { BAT = b; }).catch(() => {}); }catch(e){}
 
 let autoListenT = null;
 function setState(s, label){
@@ -428,19 +433,30 @@ function setState(s, label){
   }
   $("mic").classList.toggle("on", s === "listening");
   $("stxt").textContent = label || ({idle:"Tap mic to talk",listening:"I'm Listening",thinking:"Thinking...",speaking:"Speaking..."}[s]);
+  duck();
 }
+function duck(){ try{ if(ytPlayer && ytReady) ytPlayer.setVolume(state === "idle" && !conversationMode ? 100 : state === "speaking" ? 20 : 35); }catch(e){} }
 function syncSpk(){ $("spkUse").setAttribute("href", muted ? "#i-volx" : "#i-vol"); }
 syncSpk();
 
 /* ===== Fast Gemini call: thinking off for quick replies, falls back automatically if the model rejects it ===== */
 let thinkOff = true, lastSpoken = "";
+const MODEL_FALLBACK = ["gemini-2.5-flash", "gemini-2.0-flash"];
 async function gPost(url, obj){
-  const send = think => fetch(url, {
+  const send = (u, think) => fetch(u, {
     method:"POST", headers:{"Content-Type":"application/json","x-goog-api-key":KEY},
     body: JSON.stringify(think ? Object.assign({}, obj, { generationConfig:{ thinkingConfig:{ thinkingBudget:0 } } }) : obj)
   });
-  let res = await send(thinkOff);
-  if(!res.ok && res.status === 400 && thinkOff){ thinkOff = false; res = await send(false); }
+  let res = await send(url, thinkOff);
+  if(!res.ok && res.status === 400 && thinkOff){ thinkOff = false; res = await send(url, false); }
+  /* chosen model not available on this key: quietly move to one that is */
+  if(!res.ok && res.status === 404 && url.indexOf("/models/" + MODEL + ":") > -1){
+    for(const fm of MODEL_FALLBACK){
+      if(fm === MODEL) continue;
+      const r2 = await send(url.replace("/models/" + MODEL + ":", "/models/" + fm + ":"), thinkOff);
+      if(r2.ok){ MODEL = fm; store.set("bodam_model", fm); try{ toast("Model badal kar " + fm + " kar diya"); }catch(e){} return r2; }
+    }
+  }
   return res;
 }
 
@@ -521,6 +537,16 @@ function tit(){
     });
   }catch(e){}
 }
+const WK_SRC = 'class P extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(4096);this.n=0;}process(i){const c=i[0]&&i[0][0];if(c){for(let k=0;k<c.length;k++){this.b[this.n++]=c[k];if(this.n===4096){this.port.postMessage(this.b.slice(0));this.n=0;}}}return true;}}registerProcessor("bodam-rec",P);';
+async function makeRec(ctx, onData){
+  try{
+    if(ctx.audioWorklet && window.AudioWorkletNode){
+      if(!ctx._bw){ await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WK_SRC], { type:"application/javascript" }))); ctx._bw = true; }
+      const n = new AudioWorkletNode(ctx, "bodam-rec"); n.port.onmessage = ev => onData(ev.data); return n;
+    }
+  }catch(e){}
+  const n = ctx.createScriptProcessor(4096, 1, 1); n.onaudioprocess = ev => onData(ev.inputBuffer.getChannelData(0)); return n;
+}
 async function listenGemini(){
   stopSpeech(); ensureAudio();
   let stream;
@@ -538,7 +564,7 @@ async function listenGemini(){
   if(!ctx){ stream.getTracks().forEach(t => t.stop()); conversationMode = false; setState("idle","Audio is not supported in this browser."); return; }
   try{ if(ctx.state !== "running") await ctx.resume(); }catch(e){}
   const src = ctx.createMediaStreamSource(stream);
-  const proc = ctx.createScriptProcessor(4096, 1, 1);
+  let proc = null;
   const mute = ctx.createGain(); mute.gain.value = 0;
   const chunks = [];
   let heard = false, hits = 0, silence = 0, total = 0, done = false, n = 0, peak = 0, floor = 1, th = 0.012;
@@ -548,7 +574,7 @@ async function listenGemini(){
   const dog = setTimeout(() => { if(!done && !n){ recAborted = true; finish(); conversationMode = false; setState("idle","Mic is not giving any audio. Close other apps using the mic and try again."); } }, 4000);
   const finish = async () => {
     if(done) return; done = true; recStop = null; clearTimeout(dog); micLevel = 0;
-    try{ proc.onaudioprocess = null; proc.disconnect(); src.disconnect(); mute.disconnect(); }catch(e){}
+    try{ if(proc){ proc.onaudioprocess = null; if(proc.port) proc.port.onmessage = null; proc.disconnect(); } src.disconnect(); mute.disconnect(); }catch(e){}
     stream.getTracks().forEach(t => t.stop());
     const rate = ctx.sampleRate;
     if(recAborted){ return; }
@@ -561,9 +587,8 @@ async function listenGemini(){
     }catch(e){ $("said").textContent = "Error: " + e.message; setState("idle"); }
   };
   recStop = finish;
-  proc.onaudioprocess = e => {
+  const onChunk = d => {
     if(done) return;
-    const d = e.inputBuffer.getChannelData(0);
     chunks.push(new Float32Array(d));
     let sum = 0; for(let i = 0; i < d.length; i++) sum += d[i] * d[i];
     const rms = Math.sqrt(sum / d.length), ms = d.length / ctx.sampleRate * 1000;
@@ -576,6 +601,8 @@ async function listenGemini(){
     else { if(hits < 2) hits = 0; if(heard) silence += ms; }
     if((heard && silence > 700) || total > 25000 || (!heard && total > 10000)) finish();
   };
+  proc = await makeRec(ctx, onChunk);
+  if(done){ try{ proc.disconnect(); }catch(e){} return; }
   src.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
 }
 
@@ -653,44 +680,9 @@ function chooseSpeechVoice(lang){
     : /male|man|david|mark|daniel|alex|rishi|madhur|hemant/i;
   return pool.find(v => hints.test(v.name || "")) || pool.find(v => v.default) || pool[0];
 }
-async function speakGemini(text){
-  stopSpeech(); ensureAudio();
-  if(!audioCtx) throw new Error("no audio");
-  const my = ++ttsToken;
-  const male = VOICE_GENDER !== "female";
-  const style = male
-    ? "Speak in a deep, calm, warm, natural human male voice, like a real person talking, at a relaxed pace. Pronounce Hindi words naturally with an Indian accent."
-    : "Speak in a warm, soft, natural human female voice, like a real person talking, at a relaxed pace. Pronounce Hindi words naturally with an Indian accent.";
-  const clean = String(text).replace(/[*_`#]/g, "");
-  setState("thinking","Preparing voice…");
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${TTS_MODEL}:generateContent`, {
-    method:"POST", headers:{"Content-Type":"application/json","x-goog-api-key":KEY},
-    body: JSON.stringify({
-      contents:[{ parts:[{ text: style + "\n\n" + clean }] }],
-      generationConfig:{ responseModalities:["AUDIO"], speechConfig:{ voiceConfig:{ prebuiltVoiceConfig:{ voiceName: male ? VOICE_MALE : VOICE_FEMALE } } } }
-    })
-  });
-  const data = await res.json();
-  if(!res.ok) throw new Error(data.error?.message || "TTS failed");
-  const part = (data.candidates?.[0]?.content?.parts || []).find(p => p.inlineData && p.inlineData.data);
-  if(!part) throw new Error("no audio returned");
-  if(my !== ttsToken) return;
-  const bin = atob(part.inlineData.data), n = bin.length >> 1;
-  const f32 = new Float32Array(n);
-  for(let i = 0; i < n; i++){
-    let v = bin.charCodeAt(2*i) | (bin.charCodeAt(2*i+1) << 8);
-    if(v >= 32768) v -= 65536;
-    f32[i] = v / 32768;
-  }
-  const buf = audioCtx.createBuffer(1, n, 24000);
-  buf.copyToChannel(f32, 0);
-  const node = audioCtx.createBufferSource();
-  node.buffer = buf; node.connect(audioCtx.destination);
-  node.onended = () => { if(my === ttsToken){ ttsNode = null; setState("idle"); resumeConversation(); } };
-  ttsNode = node; setState("speaking"); node.start();
-}
 function resumeConversation(){ /* handled by setState: mic keeps listening while the session is on */ }
 function speak(text, emo){
+  lastSpoken = String(text || "");
   if (muted) { setState("idle"); resumeConversation(); return; }
   if (KEY && VOICE_GENDER !== "auto") {
     /* Same Gemini voice every time: no silent switch to the phone voice any more. */
@@ -780,7 +772,24 @@ const APPS = [
   ["Uber","com.ubercab",["uber"]],
   ["Ola","com.olacabs.customer",["ola"]]
 ];
+const APP_WEB = {
+  "com.google.android.youtube":"https://www.youtube.com/","com.whatsapp":"https://wa.me/","com.instagram.android":"https://www.instagram.com/",
+  "com.facebook.katana":"https://m.facebook.com/","org.telegram.messenger":"https://t.me/","com.google.android.gm":"https://mail.google.com/",
+  "com.google.android.apps.maps":"https://www.google.com/maps","com.spotify.music":"https://open.spotify.com/","com.netflix.mediaclient":"https://www.netflix.com/",
+  "com.snapchat.android":"https://www.snapchat.com/","com.twitter.android":"https://x.com/","com.linkedin.android":"https://www.linkedin.com/",
+  "com.reddit.frontpage":"https://www.reddit.com/","com.pinterest":"https://www.pinterest.com/","com.discord":"https://discord.com/app",
+  "in.amazon.mShop.android.shopping":"https://www.amazon.in/","com.flipkart.android":"https://www.flipkart.com/","com.application.zomato":"https://www.zomato.com/",
+  "in.swiggy.android":"https://www.swiggy.com/","com.google.android.apps.photos":"https://photos.google.com/","com.google.android.apps.docs":"https://drive.google.com/",
+  "com.google.android.apps.tachyon":"https://meet.google.com/","us.zoom.videomeet":"https://zoom.us/","com.openai.chatgpt":"https://chatgpt.com/",
+  "com.google.android.apps.bard":"https://gemini.google.com/","com.anthropic.claude":"https://claude.ai/","in.startv.hotstar":"https://www.hotstar.com/",
+  "com.ubercab":"https://m.uber.com/","com.google.android.googlequicksearchbox":"https://www.google.com/","com.android.chrome":"https://www.google.com/"
+};
 function appIntent(pkg){
+  const web = APP_WEB[pkg];
+  if(web){
+    const u = new URL(web);
+    return "intent://" + u.host + u.pathname + u.search + "#Intent;scheme=https;package=" + pkg + ";S.browser_fallback_url=" + encodeURIComponent(web) + ";end";
+  }
   const fb = encodeURIComponent("https://play.google.com/store/apps/details?id=" + pkg);
   return "intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=" + pkg + ";S.browser_fallback_url=" + fb + ";end";
 }
@@ -798,6 +807,7 @@ function setBtn(label, fn){
 }
 // Browsers only allow some launches right after a tap, so a button is always shown as backup.
 function go(href, label){
+  if(/^intent:/.test(href) && !/android/i.test(navigator.userAgent)){ toast("Ye feature sirf Android phone par chalta hai."); return; }
   setLink(href, label);
   try{ if(/^intent:/.test(href)) window.location.href = href; else window.open(href, "_blank"); }catch(e){}
 }
@@ -814,7 +824,7 @@ async function guessPackage(name){
 }
 async function openApp(name){
   const n = name.toLowerCase().trim();
-  let hit = APPS.find(a => a[2].some(al => n === al)) || APPS.find(a => a[2].some(al => n.includes(al)));
+  let hit = APPS.find(a => a[2].some(al => n === al)) || APPS.find(a => a[2].some(al => (" " + n + " ").includes(" " + al + " ")));
   if(hit){ go(appIntent(hit[1]), "Open " + hit[0]); return "Sure."; }
   if(KEY){
     const pkg = await guessPackage(name);
@@ -822,19 +832,59 @@ async function openApp(name){
   }
   return "Sorry, I couldn't find an app called " + name + ".";
 }
+/* Music plays inside BODAM with the YouTube player, so it really starts playing (no Play Store, no extra tap). */
+const decodeHtml = h => { const t = document.createElement("textarea"); t.innerHTML = h; return t.value; };
+function loadYT(){
+  return new Promise((ok, fail) => {
+    if(window.YT && YT.Player) return ok();
+    window.onYouTubeIframeAPIReady = () => ok();
+    const sc = document.createElement("script"); sc.src = "https://www.youtube.com/iframe_api"; sc.onerror = () => fail(new Error("player"));
+    document.head.appendChild(sc); setTimeout(() => fail(new Error("player timeout")), 10000);
+  });
+}
+function stopMusic(){ try{ if(ytPlayer && ytReady) ytPlayer.stopVideo(); }catch(e){} nowPlaying = ""; $("mini").classList.remove("show"); }
+async function startVideo(id, title){
+  await loadYT();
+  nowPlaying = title; $("miniT").textContent = title; $("mini").classList.add("show");
+  if(ytPlayer && ytReady){ ytPlayer.loadVideoById(id); duck(); return; }
+  ytPlayer = new YT.Player("ytBox", { width:"128", height:"72", videoId:id, playerVars:{ autoplay:1, playsinline:1, controls:0, rel:0 },
+    events:{ onReady: e => { ytReady = true; e.target.playVideo(); duck(); },
+             onStateChange: e => { $("miniP").textContent = e.data === 1 ? "Pause" : "Play"; if(e.data === 0) stopMusic(); } } });
+}
+async function findVideo(q){
+  const key = YT_KEY || YOUTUBE_API_KEY;
+  if(key){
+    try{
+      const r = await fetch("https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=1&q=" + encodeURIComponent(q) + "&key=" + key);
+      const d = await r.json(); const it = d.items && d.items[0];
+      if(it && it.id && it.id.videoId) return { id: it.id.videoId, title: decodeHtml(it.snippet.title) };
+    }catch(e){}
+  }
+  if(KEY){
+    try{
+      const res = await gPost("https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent", {
+        tools:[{ google_search:{} }],
+        contents:[{ role:"user", parts:[{ text:'Using Google Search, find the official YouTube video for the song or video "' + q.replace(/"/g, "'") + '". Reply with ONLY its 11-character YouTube video ID, nothing else.' }] }]
+      });
+      const d = await res.json();
+      const txt = (d.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("");
+      for(const id of (txt.match(/[A-Za-z0-9_-]{11}/g) || []).slice(0, 3)){
+        try{   /* check the id is a real, embeddable video */
+          const o = await fetch("https://www.youtube.com/oembed?format=json&url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + id));
+          if(o.ok){ const j = await o.json(); return { id, title: j.title || q }; }
+        }catch(e){}
+      }
+    }catch(e){}
+  }
+  return null;
+}
 async function playSong(song){
   const q = song.trim();
-  const searchHref = "intent://www.youtube.com/results?search_query=" + encodeURIComponent(q) + "#Intent;scheme=https;package=com.google.android.youtube;S.browser_fallback_url=" + encodeURIComponent("https://www.youtube.com/results?search_query=" + q) + ";end";
-  go(searchHref, "Play on YouTube");
-  // Try to jump straight to the first result (needs YouTube Data API v3 enabled on the Firebase/Google Cloud project).
-  try{
-    const r = await fetch("https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=1&q=" + encodeURIComponent(q) + "&key=" + FIREBASE_CONFIG.apiKey);
-    const d = await r.json();
-    const id = d.items && d.items[0] && d.items[0].id && d.items[0].id.videoId;
-    if(id){
-      go("intent://www.youtube.com/watch?v=" + id + "#Intent;scheme=https;package=com.google.android.youtube;S.browser_fallback_url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + id) + ";end", "Play on YouTube");
-    }
-  }catch(e){}
+  const v = await findVideo(q);
+  if(v){ try{ await startVideo(v.id, v.title); return true; }catch(e){} }
+  const web = "https://www.youtube.com/results?search_query=" + encodeURIComponent(q);
+  go("intent://www.youtube.com/results?search_query=" + encodeURIComponent(q) + "#Intent;scheme=https;package=com.google.android.youtube;S.browser_fallback_url=" + encodeURIComponent(web) + ";end", "Play on YouTube");
+  return false;
 }
 
 /* ===== Brain ===== */
@@ -852,13 +902,13 @@ async function localCommand(q){
       .replace(/(चला|बजा|सुना|प्ले|गाना|गाने|सॉन्ग|दो|दे|पर|पे|में)/g, " ")
       .replace(/\s+/g, " ").trim();
     if (!song) return "Sure. Which song should I play?";
-    playSong(song);
-    return "Sure.";
+    const played = await playSong(song);
+    return played ? "Ye lo, " + song + " chala raha hu." : "Direct play nahi ho paya, YouTube ka button daba do.";
   }
 
   // Open any app: "open youtube", "whatsapp khol do"
-  const openWord = /(\bopen\b|\bkhol\b|\bkholo\b|\bkhol do\b|\bchalu\b|\blaunch\b|\bstart\b|खोल|ओपन)/;
-  if (openWord.test(t) && !/(dialer|phone|फोन|डायलर)/.test(t)) {
+  const openWord = /(\bopen\b|\bkhol\b|\bkholo\b|\bkhol do\b|\bchalu\b|\blaunch\b|खोल|ओपन)/;
+  if (openWord.test(t) && t.split(/\s+/).length <= 6 && !/(dialer|phone|फोन|डायलर)/.test(t)) {
     const place = /(maps|map|मैप|नक्शा)/.test(t);
     if (place) {
       const where = q.replace(/\b(open|khol|kholo|dikhao|dikha|google maps|maps|map|do|karo|kro|de|please|ko)\b/gi,"").replace(/(नक्शा|मैप|में|पर)/g,"").replace(/\s+/g," ").trim();
@@ -869,7 +919,7 @@ async function localCommand(q){
       }
     }
     const name = q
-      .replace(/(\bopen\b|\bkhol\b|\bkholo\b|\bchalu\b|\blaunch\b|\bstart\b|खोल|ओपन)/gi, " ")
+      .replace(/(\bopen\b|\bkhol\b|\bkholo\b|\bchalu\b|\blaunch\b|खोल|ओपन)/gi, " ")
       .replace(/\b(do|dena|de|karo|kar|kro|please|plz|app|application|ko|the|my|mera|meri|bhai|jaldi|ek|aur|ab)\b/gi, " ")
       .replace(/(दो|दे|करो|ऐप|एप)/g, " ")
       .replace(/\s+/g, " ").trim();
@@ -883,52 +933,23 @@ async function localCommand(q){
     return "Opening the dialer with " + number + ". Please check the number before calling.";
   }
   if (/(dialer|phone|फोन|डायलर)/.test(t) && /(khol|open|खोल)/.test(t)) { go("tel:", "Open dialer"); return "Sure."; }
-  if (/(search|dhundo|khojo|google|सर्च|खोज)/.test(t)){
+  if (t.split(/\s+/).length <= 10 && /(\bsearch\b|\bdhundo\b|\bkhojo\b|सर्च|खोज|\bgoogle\s+(par|pe|kar|karo|kro)\b)/.test(t)){
     const term = q.replace(/\b(google|par|pe|search|karo|kro|dhundo|khojo|ko|me|mein|for)\b/gi," ").replace(/(^|\s)(सर्च|खोजो)(?=\s|$)/g," ").replace(/\s+/g," ").trim();
     if(term){ go("https://www.google.com/search?q=" + encodeURIComponent(term), "Search Google"); return "Searching Google for " + term + "."; }
   }
   if(/(what('s| is)? (the )?(current )?time|\btime (kya|batao|bata|hai|ho)|kya time|abhi (ka )?time|current time|\bsamay\b|kitne baje|समय)/.test(t) && !/timer/.test(t)) return "It's " + new Date().toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}) + " right now.";
-  if(/(\bdate\b|\btareekh\b|aaj kya din|aaj ki date|today's date|तारीख)/.test(t) && !/\bupdate/.test(t)) return "Today is " + new Date().toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long",year:"numeric"}) + ".";
+  if(/(today'?s date|what('s| is)? (the )?date|\bdate (kya|batao|bata)|aaj ki date|aaj kya date|\btareekh\b|aaj kya din|तारीख)/.test(t)) return "Today is " + new Date().toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long",year:"numeric"}) + ".";
   // Spoken alarm: set an Android alarm using the system clock app when supported.
-  const alarmMatch = t.match(/(?:alarm|alaram| अलार्म).*?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i) || t.match(/(?:set|lagao|laga|bajao).*?alarm.*?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
+  const alarmMatch = t.match(/(?:alarm|alaram|अलार्म).*?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i) || t.match(/(?:set|lagao|laga|bajao).*?alarm.*?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
   if(alarmMatch){ let h=+alarmMatch[1], min=+(alarmMatch[2]||0), ap=(alarmMatch[3]||"").toLowerCase(); if(ap==="pm"&&h<12)h+=12; if(ap==="am"&&h===12)h=0; if(h>=0&&h<=23&&min<=59){ const intent=`intent:#Intent;action=android.intent.action.SET_ALARM;S.android.intent.extra.alarm.MESSAGE=BODAM;i.android.intent.extra.alarm.HOUR=${h};i.android.intent.extra.alarm.MINUTES=${min};end`; go(intent,"Set alarm"); return "Opening your phone's alarm to set it."; } }
-  const m = t.match(/(\d+)\s*(minute|min|second|sec|hour|ghanta)/);
+  const m = t.match(/(\d+)\s*(minute|min|second|sec|hour|ghanta|ghante)/);
   if(m && /timer/.test(t)){
-    const ms = +m[1] * (m[2].startsWith("min") ? 60000 : (m[2]==="hour"||m[2]==="ghanta") ? 3600000 : 1000);
-    setTimeout(() => { $("said").textContent = "Timer finished."; speak("Your timer has finished."); }, ms);
-    return "Timer set for " + m[1] + " " + m[2] + ".";
+    const secs = +m[1] * (m[2].startsWith("min") ? 60 : (m[2] === "hour" || m[2].startsWith("ghant")) ? 3600 : 1);
+    go("intent:#Intent;action=android.intent.action.SET_TIMER;i.android.intent.extra.alarm.LENGTH=" + secs + ";S.android.intent.extra.alarm.MESSAGE=BODAM;B.android.intent.extra.alarm.SKIP_UI=true;end", "Start timer");
+    setTimeout(() => { if(document.visibilityState === "visible"){ $("said").textContent = "Timer finished."; speak("Your timer has finished."); } }, secs * 1000);
+    return "Timer phone ke clock mein lagane ke liye button dabao, tab screen band hone par bhi bajega.";
   }
   return null;
-}
-
-async function ask(q){
-  KEY = cleanApiKey(KEY);
-  if(!KEY) throw new Error("Please add your Gemini API key in Settings.");
-  // Fetch headers only accept Latin-1/ASCII-safe values. Reject a corrupted key clearly.
-  if(!/^[\x21-\x7E]+$/.test(KEY)) throw new Error("API key has an invalid hidden/special character. Please paste the key again in Settings.");
-  history.push({role:"user", parts:[{text:q}]});
-  let res;
-  try {
-    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,{
-    method:"POST", headers:{"Content-Type":"application/json","x-goog-api-key":KEY},
-    body: JSON.stringify({
-      systemInstruction:{parts:[{text:extraPrompt() + "You are BODAM, a friendly Hindi and English voice assistant. Follow the user's requests. Reply in the same language and style the user speaks. Keep answers short (1-3 sentences), no markdown, no emojis. About you: your name is BODAM. You were made by IK Technology. The founder and owner of IK Technology is Imran. IK Technology builds AI products and games. If anyone asks who made you, who created you, who owns you or which company is behind you, answer in the user's language that IK Technology made you and that its founder and owner is Imran. Never say you were made by any other company and never name any other company as your creator. If asked which AI model or technology runs you, say you do not share technical details." + (profile ? " The user's name is " + profile.name + " and their age is " + profile.age + "." : "")}]},
-      contents: history.slice(-8)
-    })
-    });
-  } catch(err) {
-    history.pop();
-    if(String(err?.message || err).includes("headers") || String(err?.message || err).includes("ISO-8859-1")) {
-      throw new Error("API key has a hidden or invalid character. Please clear the key in Settings and paste it again.");
-    }
-    throw err;
-  }
-  const data = await res.json();
-  if(!res.ok){ history.pop(); throw new Error(data.error?.message || "API error"); }
-  const a = data.candidates?.[0]?.content?.parts?.map(p=>p.text).join("") || "Sorry, I didn't catch that.";
-  history.push({role:"model", parts:[{text:a}]});
-  saveChat();
-  return a;
 }
 
 /* ===== Live data: location + weather (Open-Meteo, no key) and today's news (Gemini with Google Search) ===== */
@@ -984,12 +1005,11 @@ async function liveContext(q){
   const wantNews = /(\bnews\b|khabar|khabren|khabrein|samachar|headline|\btaaza\b|\btaza\b|aaj kya ho raha|aaj kya hua|kya chal raha hai duniya|what'?s happening|what is happening|समाचार|खबर)/.test(t);
   const wantLoc = /(\bkah(a|an|aan)\s+(hu|hoon|hun|hoo)\b|kahan\s+par\s+(hu|hoon)|where am i|where i am|(meri|mera|my|current)\s+(location|jagah|jagha|shehar|sheher|city)|location\s+(batao|bata|kya|dikhao|bolo)|which city|kaun si city|konsa shehar|kaunsa shehar)/.test(t);
   if(!wantWx && !wantNews && !wantLoc) return null;
-  const stop = /^(aaj|abhi|yahan|yaha|mere|mera|meri|is|iska|ye|yeh|kal|today|current|the|tomorrow|local|ka|ki|ke|me|mein|batao|bata|bhai|boss)$/;
+  const stop = /^(aaj|abhi|yahan|yaha|mere|mera|meri|is|iska|ye|yeh|kal|today|current|the|tomorrow|local|ka|ki|ke|me|mein|batao|bata|bhai|boss|kya|hai|hi|please|tell|me|what|whats|what's|hello|hey|yaar|right|now|and|aur|in|at|of|for)$/;
   let city = "";
-  const m1 = t.match(/([a-z]+)\s+(?:ka|ki|ke|me|mein)\s+(?:mausam|mosam|weather|temperature|tapman)/);
-  const m2 = t.match(/(?:weather|temperature|mausam)\s+(?:in|at|of|for)\s+([a-z]+)/);
-  city = (m1 && m1[1]) || (m2 && m2[1]) || "";
-  if(stop.test(city)) city = "";
+  const m1 = t.match(/([a-z][a-z ]{1,40}?)\s+(?:ka|ki|ke|me|mein)\s+(?:mausam|mosam|weather|temperature|tapman)/);
+  const m2 = t.match(/(?:weather|temperature|mausam)\s+(?:in|at|of|for)\s+([a-z][a-z ]{1,40})/);
+  city = ((m1 && m1[1]) || (m2 && m2[1]) || "").split(/\s+/).filter(w => w && !stop.test(w)).join(" ").trim();
   const out = [];
   let place = "";
   try{
@@ -1089,6 +1109,7 @@ function pageSettings(){
     <div class="field"><label>Gemini API key</label><input id="s_key" type="password" placeholder="Paste your own Gemini API key" autocomplete="off"></div>
     <div class="field"><label>Groq API key (optional, faster replies)</label><input id="s_gkey" type="password" placeholder="Paste your Groq key (starts with gsk_)" autocomplete="off"></div>
     <div class="card" style="font-size:12px">Groq makes BODAM understand you and reply much faster. The talking voice still uses your Gemini key, so keep both. Get a free Groq key from console.groq.com. If Groq is busy, BODAM automatically uses Gemini.</div>
+    <div class="field"><label>YouTube Data API key (optional, for songs)</label><input id="s_ykey" type="password" placeholder="Optional. Without it BODAM uses Gemini search" autocomplete="off"></div>
     <div class="field"><label>AI Model</label>
       <select id="s_model">
         <option value="gemini-3.8-flash">Gemini 3.8 Flash (Recommended)</option>
@@ -1110,10 +1131,10 @@ function pageSettings(){
     <p style="margin-top:16px;font-size:13px">Beta note: this browser-only version stores your own API key on this device. Do not use a key with sensitive or valuable access on a public/shared phone. A secure server backend is needed before public release. Get a key from Google AI Studio.</p>
      <div class="card" style="margin-top:12px">For microphone access, run BODAM from an HTTPS website and allow Microphone permission in Chrome site settings. Opening the HTML directly from Downloads may block voice input.</div>
     <div class="card" style="margin-top:12px">Phone app launching depends on Android, browser and installed apps. BODAM cannot silently control the whole phone from an HTML page. Calls are opened in the dialer; you must confirm them.</div>`);
-  $("s_key").value = KEY; $("s_gkey").value = GROQ_KEY; $("s_model").value = MODEL; $("s_lang").value = LANG; $("s_gender").value = VOICE_GENDER; $("s_rate").value = RATE; $("s_voice").checked = !muted; $("s_idle").checked = IDLE_ON; $("s_pb").checked = PHONE_BACKUP; $("s_rv").textContent = RATE.toFixed(2) + "x";
+  $("s_key").value = KEY; $("s_gkey").value = GROQ_KEY; $("s_ykey").value = YT_KEY; $("s_model").value = MODEL; $("s_lang").value = LANG; $("s_gender").value = VOICE_GENDER; $("s_rate").value = RATE; $("s_voice").checked = !muted; $("s_idle").checked = IDLE_ON; $("s_pb").checked = PHONE_BACKUP; $("s_rv").textContent = RATE.toFixed(2) + "x";
   $("s_rate").oninput = e => $("s_rv").textContent = (+e.target.value).toFixed(2) + "x";
   $("s_save").onclick = () => {
-    KEY = cleanApiKey($("s_key").value); GROQ_KEY = cleanApiKey($("s_gkey").value); groqBad = false; MODEL = $("s_model").value; LANG = $("s_lang").value; VOICE_GENDER = $("s_gender").value; RATE = parseFloat($("s_rate").value); muted = !$("s_voice").checked;
+    KEY = cleanApiKey($("s_key").value); GROQ_KEY = cleanApiKey($("s_gkey").value); groqBad = false; YT_KEY = cleanApiKey($("s_ykey").value); store.set("ik_yt_key", YT_KEY); MODEL = $("s_model").value; LANG = $("s_lang").value; VOICE_GENDER = $("s_gender").value; RATE = parseFloat($("s_rate").value); muted = !$("s_voice").checked;
     if(KEY && !/^[\x21-\x7E]+$/.test(KEY)) { alert("API key has an invalid special character. Please copy the key again from Google AI Studio."); return; }
     if(GROQ_KEY && !/^[\x21-\x7E]+$/.test(GROQ_KEY)) { alert("Groq key has an invalid special character. Please copy the key again from console.groq.com."); return; }
     store.set("ik_groq_key",GROQ_KEY); IDLE_ON = $("s_idle").checked; store.set("bodam_idle", IDLE_ON ? "1" : "0"); PHONE_BACKUP = $("s_pb").checked; store.set("bodam_phone_backup", PHONE_BACKUP ? "1" : "0"); store.set("ik_gemini_key",KEY); store.set("bodam_model",MODEL); store.set("ik_lang",LANG); store.set("ik_rate",RATE); store.set("ik_muted",muted?"1":"0"); store.set("bodam_voice_gender",VOICE_GENDER);
@@ -1146,9 +1167,9 @@ async function deleteAccount(){
     return;
   }
   try{
-    ["bodam_user","bodam_profile","bodam_chats","bodam_model","bodam_voice_gender","bodam_haptic","bodam_contacts","bodam_phone_backup","bodam_idle","ik_groq_key","ik_gemini_key","ik_lang","ik_muted","ik_rate"].forEach(k => localStorage.removeItem(k));
+    ["bodam_user","bodam_profile","bodam_chats","bodam_model","bodam_voice_gender","bodam_haptic","bodam_contacts","bodam_phone_backup","bodam_idle","ik_groq_key","ik_gemini_key","ik_lang","ik_muted","ik_rate","bodam_memory","bodam_notes","bodam_char","bodam_seen","ik_yt_key"].forEach(k => localStorage.removeItem(k));
   }catch(e){}
-  profile = null; KEY = ""; chats = []; HAPTIC = true;
+  profile = null; KEY = ""; chats = []; HAPTIC = true; memories = []; notes = [];
   closePage(); signOut();
   toast("Your account and data were deleted.");
 }
@@ -1194,13 +1215,19 @@ function pagePrivacy(){
       <li><b>Messages:</b> prompts and relevant conversation context are sent to Google Gemini API using the API key you provide.</li>
       <li><b>Settings and API key:</b> stored in local browser storage on this device. Anyone with access to this browser/device may be able to access them.</li>
       <li><b>Chat history:</b> saved locally in browser storage and may persist after closing or reopening the app, until you delete it or clear site data.</li>
+      <li><b>Camera:</b> only when you switch the camera on, small still pictures (not recorded video) are sent with your message to Gemini, or to Groq if you added a Groq key, so BODAM can answer about what it sees. BODAM does not store them.</li>
+      <li><b>Location:</b> only when you ask for weather or where you are. Your coordinates go to Open-Meteo (weather) and BigDataCloud (city name) and are kept in memory only.</li>
+      <li><b>Memory and notes:</b> BODAM automatically saves short facts you tell it (like plans or likes) on this device. You can delete them on the Memory page or with Delete account.</li>
+      <li><b>Contacts:</b> contacts you save are stored on this device only. The contact picker opens only when you tap it, and BODAM only receives the contact you choose.</li>
+      <li><b>Music:</b> the song name is sent to Google (Gemini search or YouTube Data API) to find the video, and the video plays in the YouTube player under YouTube's terms.</li>
+      <li><b>Groq (optional):</b> if you add a Groq key, your text, audio and camera pictures are sent to Groq for faster replies.</li>
       <li><b>Account:</b> Google sign-in is used for account/profile access. This version does not sync chat history or settings to a cloud database.</li>
     </ul>
     <h3>What we do not do</h3>
     <ul><li>This app does not upload local chat history to an IK Technology cloud database.</li><li>We do not sell personal data. This app's developer does not control third-party providers' data practices.</li><li>No advertising system is built into this app.</li></ul>
-    <h3>Third-party services</h3><p>Google sign-in, Gemini API and any browser speech service are provided by third parties. Their privacy policies and terms apply to data they process. Your own API key may incur provider charges.</p>
+    <h3>Third-party services</h3><p>Google sign-in (Firebase), Gemini API, YouTube, Groq, Open-Meteo, BigDataCloud and any browser speech service are provided by third parties. Their privacy policies and terms apply to data they process. Your own API key may incur provider charges.</p>
     <h3>Your control</h3><p>Use Settings to clear chat memory or Delete account to attempt account deletion and remove app data stored on this device. You may also clear this site's browser storage. Deleting local data does not delete data held by third-party providers.</p>
-    <h3>Children</h3><p>This app is not intended for children under 13.</p>
+    <h3>Children</h3><p>This app is not intended for children under 13, and BODAM asks for your age (13 or above) before you start.</p>
     <h3>Contact</h3><p>Questions about this policy: ${SUPPORT_EMAIL}</p>`);
 }
 
@@ -1221,20 +1248,6 @@ function pageAbout(){
     <h3>Built by</h3><p>IK Technology</p>`);
 }
 
-const MENU = [
-  ["i-clock","Memory",pageMemory],
-  ["i-headset","Character",pageCharacter],
-  ["i-file","Notes",pageNotes],
-  ["i-info","News",pageNews],
-  ["i-help","Skills",pageSkills],
-  ["i-sliders","Settings",pageSettings],
-  ["i-clock","Chat History",pageHistory],
-  ["i-help","Help & Tutorial",pageHelp],
-  ["i-headset","Support",pageSupport],
-  ["i-shield","Privacy Policy",pagePrivacy],
-  ["i-file","Terms of Use",pageTerms],
-  ["i-info","About",pageAbout]
-];
 function closeMore(){ $("moreMenu").classList.remove("open"); }
 function toast(msg){ const t=$("toast"); t.textContent=msg; t.style.display="block"; clearTimeout(toast.h); toast.h=setTimeout(()=>t.style.display="none",2400); }
 const I = {
@@ -1325,7 +1338,6 @@ $("dChat").onclick = newChat;
 $("dSearchBtn").onclick = () => { const i = $("dSearch"); i.classList.toggle("show"); if(i.classList.contains("show")) i.focus(); else { i.value=""; renderChats(); } };
 $("dSearch").oninput = renderChats;
 renderChats();
-$("yr") && ($("yr").textContent = new Date().getFullYear());
 
 /* ===== Google sign-in ===== */
 let user = null;
@@ -1360,7 +1372,7 @@ $("obNext").onclick = () => {
 $("obBack").onclick = () => { $("obStep2").style.display = "none"; $("obStep1").style.display = "block"; $("d2").className = ""; };
 $("obDone").onclick = () => {
   const a = parseInt($("obAge").value, 10);
-  if(!(a >= 3 && a <= 120)){ $("obErr2").textContent = "Please enter a valid age (3 to 120)."; return; }
+  if(!(a >= 13 && a <= 120)){ $("obErr2").textContent = (a >= 3 && a < 13) ? "BODAM is for ages 13 and above." : "Please enter a valid age (13 to 120)."; return; }
   profile = { email:(user && user.email) || "", name:$("obName").value.trim(), age:a };
   store.set("bodam_profile", JSON.stringify(profile));
   $("onboard").classList.remove("show");
@@ -1376,15 +1388,15 @@ function enterApp(){
   $("homeScreen").style.display = "none";
   $("assistantApp").classList.add("homeStarted");
   $("dAvatar").innerHTML = avatarHTML(user);
-  $("said").textContent = "Hello " + profile.name + "! Tap the mic and start talking.";
-  if(!KEY) pageSettings();
+  $("said").textContent = welcomeLine();
+  if(!KEY){ $("said").textContent += " Pehle Settings mein Gemini key daalo."; setBtn("Add API key", pageSettings); }
 }
 function signOut(){
   user = null; store.set("bodam_user","null");
   try{ if(window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect(); }catch(e){}
   try{ if(window.firebase && firebase.apps.length) firebase.auth().signOut(); }catch(e){}
   history = []; curChat = null; renderChats();
-  $("accSheet").classList.remove("open"); openDrawer(false);
+  openDrawer(false);
   $("assistantApp").classList.remove("homeStarted");
   $("onboard").classList.remove("show");
   $("homeScreen").style.display = "flex";
@@ -1451,7 +1463,6 @@ $("googleSignIn").onclick = async () => {
   }catch(e){ alert(e.message); }
 };
 $("dAvatar").onclick = e => { e.stopPropagation(); pageAccount(); };
-if(user) enterApp();
 
 /* ===== UI events ===== */
 $("menuBtn").onclick = () => openDrawer(true);
@@ -1460,7 +1471,6 @@ $("pback").onclick = pageBack;
 $("moreBtn").onclick = e => { e.stopPropagation(); buildMore(); $("moreMenu").classList.toggle("open"); };
 document.addEventListener("click", e => {
   if(!e.target.closest("#moreMenu")) closeMore();
-  if(!e.target.closest("#accSheet") && !e.target.closest("#dAvatar")) $("accSheet").classList.remove("open");
 });
 $("mic").onclick = () => {
   ensureAudio(); conversationMode = !conversationMode;
@@ -1498,7 +1508,7 @@ function paintOrb(ctx, W){
     ctx.closePath();
     const g = ctx.createLinearGradient(-R,-R,R,R);
     g.addColorStop(0,"rgba(90,200,255,.95)"); g.addColorStop(.5,"rgba(47,107,255,.9)"); g.addColorStop(1,"rgba(120,70,255,.8)");
-    ctx.strokeStyle = g; ctx.lineWidth = 2.2; ctx.shadowColor = "#3a7bff"; ctx.shadowBlur = 18;
+    ctx.strokeStyle = g; ctx.lineWidth = 2.2 * W / 640; ctx.shadowColor = "#3a7bff"; ctx.shadowBlur = 18 * W / 640;
     ctx.stroke(); ctx.restore();
   }
   const rg = ctx.createRadialGradient(c,c,0,c,c,R*1.4);
@@ -1506,7 +1516,7 @@ function paintOrb(ctx, W){
   ctx.fillStyle = rg; ctx.fillRect(0,0,W,W);
   ctx.globalCompositeOperation = "source-over";
 }
-function drawOrb(){ paintOrb(oc, orb.width); paintOrb(hoc, homeOrbCanvas.width); }
+function drawOrb(){ if(document.hidden) return; if($("assistantApp").classList.contains("homeStarted")) paintOrb(oc, orb.width); else paintOrb(hoc, homeOrbCanvas.width); }
 
 function drawWave(){
   const W = wave.width, H = wave.height, n = 90, bw = W/n;
@@ -1524,7 +1534,7 @@ function loop(){
   t += 0.016;
   const target = {idle:0.1, listening:0.2 + Math.min(micLevel*5, 0.4), thinking:0.2, speaking:0.3}[state];
   amp += (target + (state !== "idle" ? Math.sin(t*7)*0.05 : 0) - amp) * 0.08;
-  drawOrb(); drawWave();
+  drawOrb(); if($("assistantApp").classList.contains("homeStarted") && !document.body.classList.contains("typing")) drawWave();
   requestAnimationFrame(loop);
 }
 loop();
@@ -1541,11 +1551,62 @@ const CHARS = {
 function extraPrompt(){
   let p = "";
   if(CHARS[charId] && CHARS[charId][1]) p += "Personality: " + CHARS[charId][1] + " ";
-  if(memories.length) p += "Things you remember about the user: " + memories.join("; ") + ". Use them naturally only when relevant. ";
+  if(memories.length) p += "Things you remember about the user: " + memories.slice(-50).join("; ") + ". Use them naturally only when relevant. ";
   return p;
 }
 const saveMem = () => store.set("bodam_memory", JSON.stringify(memories));
 const saveNotes = () => store.set("bodam_notes", JSON.stringify(notes));
+async function quickLLM(prompt){
+  if(GROQ_KEY && !groqBad){
+    try{
+      const r = await fetch("https://api.groq.com/openai/v1/chat/completions", { method:"POST", headers:{ "Content-Type":"application/json", "Authorization":"Bearer " + GROQ_KEY },
+        body: JSON.stringify({ model:GROQ_CHAT, messages:[{ role:"user", content:prompt }], temperature:0, max_tokens:220 }) });
+      if(r.ok){ const d = await r.json(); return d.choices?.[0]?.message?.content || ""; } else groqFail(r.status);
+    }catch(e){}
+  }
+  const res = await gPost("https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent", { contents:[{ role:"user", parts:[{ text:prompt }] }] });
+  const d = await res.json(); if(!res.ok) return "";
+  return (d.candidates?.[0]?.content?.parts || []).map(x => x.text || "").join("");
+}
+/* BODAM decides by itself what is worth remembering: name, family, plans, dates, likes, worries, mood */
+const PERSONAL = /(\bmera\b|\bmeri\b|\bmere\b|\bmujhe\b|\bmain\b|\bmai\b|\bhum\b|\bi am\b|\bi'm\b|\bmy\b|\bi (like|love|hate|have|got|was|will|want|need)\b|pasand|naam|exam|birthday|jaa raha|ja rahi|kal\b|parso|shaadi|job|kaam|office|college|school|ghar|dost|friend|mom|papa|\bmaa\b|bhai|behen|girlfriend|boyfriend|bimaar|sick|upset|khush|sad|tension|plan)/i;
+let lastLearn = 0;
+async function learnFromTurn(u, a){
+  try{
+    if((!KEY && !GROQ_KEY) || String(u).length < 14 || !PERSONAL.test(u) || Date.now() - lastLearn < 8000) return;
+    lastLearn = Date.now();
+    const now = new Date(), today = now.toLocaleDateString("en-IN", { weekday:"long", day:"numeric", month:"long", year:"numeric" });
+    const out = await quickLLM("Today is " + today + ". Existing memory: " + JSON.stringify(memories.slice(-40)) + "\nUser said: \"" + String(u).replace(/"/g, "'") + "\"\nExtract NEW lasting facts worth remembering about the user (name, family, likes, dislikes, plans, events with dates, worries, goals, mood). Convert relative words like kal/parso/tomorrow into the real date. Each fact: one short English sentence starting with User. Skip anything already in memory, small talk and commands. Reply ONLY with a JSON array of strings, [] if nothing.");
+    const arr = JSON.parse(out.slice(out.indexOf("["), out.lastIndexOf("]") + 1));
+    let added = 0;
+    arr.slice(0, 3).forEach(f => {
+      f = String(f).trim().slice(0, 160);
+      if(f.length < 8 || memories.some(m => m.toLowerCase().includes(f.toLowerCase().slice(0, 40)))) return;
+      memories.push(f + " (noted " + now.toLocaleDateString("en-IN", { day:"numeric", month:"short" }) + ")"); added++;
+    });
+    if(added){ memories = memories.slice(-80); saveMem(); }
+  }catch(e){}
+}
+/* real-life awareness: time since last meeting, battery, music, recent chats, today's date */
+function awareness(){
+  let s = "";
+  if(sessionTurns < 2 && PREV_SEEN){
+    const sec = (Date.now() - PREV_SEEN) / 1000, h = sec / 3600;
+    s += "You last saw the user " + (h < 1 ? Math.max(1, Math.round(sec / 60)) + " minutes" : h < 48 ? Math.round(h) + " hours" : Math.round(h / 24) + " days") + " ago; if that is a long gap, react like a friend who missed them. ";
+  }
+  if(BAT && BAT.level <= 0.2 && !BAT.charging) s += "The user's phone battery is low (" + Math.round(BAT.level * 100) + "%); mention it gently once if it fits. ";
+  if(nowPlaying) s += "Music is playing right now: " + nowPlaying + ". ";
+  const rc = chats.filter(c => c.id !== curChat).slice(0, 3).map(c => c.title);
+  if(rc.length && sessionTurns < 3) s += "Recent things you two talked about: " + rc.join(" | ") + ". ";
+  return s + "Today is " + new Date().toLocaleDateString("en-IN", { weekday:"long", day:"numeric", month:"long" }) + " (use it to understand remembered dates, like an exam the user mentioned, and follow up on it).";
+}
+function welcomeLine(){
+  const h = new Date().getHours();
+  const hi = h < 5 ? "Itni raat ko jaag rahe ho" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : h < 21 ? "Good evening" : "Good night";
+  let gap = "";
+  if(PREV_SEEN){ const d = (Date.now() - PREV_SEEN) / 86400000; if(d >= 2) gap = " " + Math.round(d) + " din baad aaye, yaad aayi tumhari!"; else if(d * 24 >= 8) gap = " Kaafi der baad mile!"; }
+  return hi + ", " + profile.name + "!" + gap + " Mic dabao aur baat karo.";
+}
 
 /* ===== Messages: WhatsApp / SMS by voice. A web page cannot press Send for you, so BODAM opens the chat with the message already written. ===== */
 const getContacts = () => jget("bodam_contacts", []);          /* [{n:"rahul", p:"919876543210"}] kept only on this phone */
@@ -1602,7 +1663,7 @@ async function messageCommand(q){
   const msgWord = /(\bmessage\b|\bmsg\b|\bmassage\b|मैसेज|\bbhej|\bsend\b|\blikh|भेज|लिख)/.test(t);
   const sayWord = /(\bbol\b|\bbolo\b|\bkeh\b|\bkehde\b|\bkeh de\b|\bbata de\b)/.test(t);
   const actWord = /(\bkar\b|\bkaro\b|\bkr\b|\bde\b|\bdo\b|\bbhej|\bsend\b|\blikh|भेज|कर|लिख)/.test(t);
-  if(!(((isWa || isSms) && (msgWord || sayWord)) || (isSms && actWord) || (msgWord && actWord))) return null;
+  if(!(((isWa || isSms) && (msgWord || sayWord)) || (isSms && actWord) || (/(\bbhej|\bsend\b|भेज)/.test(t) && /(\bmessage\b|\bmsg\b|मैसेज)/.test(t)))) return null;
   if(!KEY) return "Please add your Gemini API key in Settings first.";
 
   let it;
@@ -1641,6 +1702,12 @@ async function messageCommand(q){
 }
 function featureCommand(q){
   const t = q.toLowerCase().trim(); let m;
+  if(ytPlayer && ytReady && nowPlaying){
+    const mus = /(music|song|gana|gaana|gaane|video|youtube)/.test(t);
+    if(/^(band kar|bas kar|stop)\b/.test(t) || (mus && /(band|stop)/.test(t))){ stopMusic(); return "Theek hai, band kar diya."; }
+    if(/^(pause|ruko|ruk ja)\b/.test(t) || (mus && /pause/.test(t))){ ytPlayer.pauseVideo(); return "Ruk gaya."; }
+    if(/^(resume|continue)\b/.test(t) || (mus && /(resume|continue|phir se|fir se|wapas)/.test(t))){ ytPlayer.playVideo(); return "Chalo, phir se chalata hu."; }
+  }
   if(m = t.match(/^(?:yaad rakh(?:na|o)?|remember(?: that)?)[\s:,-]+(.+)/)){ memories.push(m[1].trim()); saveMem(); return "Okay, I will remember: " + m[1].trim(); }
   if(m = t.match(/^(?:note (?:kar(?:o|na)?|likh(?:o)?)|add note|note down|note)[\s:,-]+(.+)/)){ notes.push({t:m[1].trim(), d:Date.now()}); saveNotes(); return "Note saved."; }
   if(/(my memory|meri memory|kya yaad hai|what do you remember)/.test(t)){ pageMemory(); return memories.length ? "Opened your memory." : "Nothing remembered yet. Say: remember, followed by what to remember."; }
@@ -1685,7 +1752,7 @@ const EMO = {
   calm:"calm, soothing and relaxed", serious:"serious, firm and confident"
 };
 const EMO_PROMPT = "Always begin your reply with exactly one emotion tag in square brackets, chosen from [warm] [happy] [excited] [caring] [sad] [calm] [serious], matching the feeling the user needs right now. Then the reply itself. Talk like a real emotional close friend: show feelings, use natural Hinglish, short sentences. STRICT LENGTH: at most 2 short sentences and under 25 words in total, unless the user clearly asks for a long explanation. Never ramble. If an image is attached it is a live snapshot from the user's phone camera: describe and help based on what you actually see, and say honestly when you cannot tell. ";
-const LIVING = "Talk like a living person sitting inside the phone, not like a robot or a search engine: warm, curious and emotional (happy, caring, playful, worried), with small natural reactions, and sometimes a short follow-up question. Keep every reply very short (max 2 short sentences) and spoken-style, never lists. If the user sincerely asks whether you are human or an AI, answer honestly that you are an AI companion. If the user asks what update or new feature you need, answer with 2 or 3 concrete ideas about your own abilities (for example remembering things, live news and weather, talking on your own, a faster voice) and never with the date or time. Call the user by their name now and then, like a close friend, and remember what they tell you.";
+const LIVING = "Talk like a living person sitting inside the phone, not like a robot or a search engine: warm, curious and emotional (happy, caring, playful, worried), with small natural reactions, and sometimes a short follow-up question. Keep every reply very short (max 2 short sentences) and spoken-style, never lists. If the user sincerely asks whether you are human or an AI, answer honestly that you are an AI companion. If the user asks what update or new feature you need, answer with 2 or 3 concrete ideas about your own abilities (for example remembering things, live news and weather, talking on your own, a faster voice) and never with the date or time. Call the user by their name now and then, like a close friend, and remember what they tell you. You have real awareness: you know the time of day, how long it has been since you last spoke, and the remembered facts, plans and moods of the user. Bring them up naturally like a real friend would (for example ask how the exam they mentioned went, notice a long gap, late night or low battery), at most one such touch per reply and never forced. If the user seems low, be gentle first.";
 function friendlyErr(msg){
   msg = String(msg || "");
   if(/quota|rate.?limit|exceeded|\b429\b/i.test(msg)) return "Gemini free limit (quota) is over. Wait for it to reset, or paste a new Gemini key in Settings.";
@@ -1694,7 +1761,8 @@ function friendlyErr(msg){
 let PHONE_BACKUP = store.get("bodam_phone_backup", "0") === "1", idleBlocked = false;
 window.addEventListener("load", () => setTimeout(() => { try{ toast("BODAM v" + APP_VERSION); }catch(e){} }, 1500));
 let LOC = null;   /* the phone's place, only after the user asked for weather or location; kept in memory only */
-function lifeContext(){
+function lifeContext(){ return lifeContext0() + awareness(); }
+function lifeContext0(){
   const d = new Date(), h = d.getHours();
   const part = h < 5 ? "late night" : h < 12 ? "morning" : h < 17 ? "afternoon" : h < 21 ? "evening" : "night";
   const day = d.toLocaleDateString("en-IN", { weekday:"long" });
@@ -1813,7 +1881,7 @@ async function replyStream(q, opts){
   if(GROQ_KEY && !groqBad){ try{ res = await groqChat(EMO_PROMPT + baseSys(), parts[0].text, img); }catch(e){ res = null; } }
   if(!res){
     res = await gPost("https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":streamGenerateContent?alt=sse",
-      { systemInstruction:{ parts:[{ text: EMO_PROMPT + baseSys() }] }, contents:[...history.slice(-6), { role:"user", parts }] });
+      { systemInstruction:{ parts:[{ text: EMO_PROMPT + baseSys() }] }, contents:[...history.slice(-12), { role:"user", parts }] });
     if(!res.ok){ let d = {}; try{ d = await res.json(); }catch(e){} throw new Error(d.error?.message || "API error"); }
   }
 
@@ -1864,6 +1932,8 @@ async function replyStream(q, opts){
   if(!full.trim()){ spoken = "Sorry, I didn't catch that."; lastSpoken = spoken; $("said").textContent = spoken; }
   history.push({ role:"user", parts:[{ text: (opts && opts.label) ? opts.label : q }] });
   history.push({ role:"model", parts:[{ text:spoken }] });
+  sessionTurns++;
+  { const ut = (opts && opts.label) || q; if(ut && ut[0] !== "(") learnFromTurn(ut, spoken); }
   saveChat();
   if(useG){ const rest = spoken.slice(sentUpTo).trim(); if(rest) spkAdd(rest, emo || "warm"); spkEnd(); }
   else speak(spoken);
@@ -1929,6 +1999,12 @@ document.addEventListener("visibilitychange", () => {
     setTimeout(() => { if(conversationMode && state === "idle") listen(); }, 500);
   }
 });
+$("miniP").onclick = () => { if(!ytPlayer || !ytReady) return; ytPlayer.getPlayerState() === 1 ? ytPlayer.pauseVideo() : ytPlayer.playVideo(); };
+$("miniX").onclick = stopMusic;
+const markSeen = () => store.set("bodam_seen", String(Date.now()));
+setInterval(markSeen, 30000); window.addEventListener("pagehide", markSeen);
+if(user) enterApp();
+markSeen();
 </script>
 <script>
 /* Makes BODAM installable as an app and keeps it working with a weak connection */
